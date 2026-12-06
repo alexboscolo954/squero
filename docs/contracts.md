@@ -1402,7 +1402,7 @@ Notes:
 
 - Cloud Trace User can also manage trace scopes. The read-only token scopes keep it from doing so.
 - The Logging, Monitoring and Trace APIs must be enabled in the project.
-- **Traces need the project's trace storage.** Cloud Trace keeps spans in an observability bucket named `_Trace`. Traces from Cloud Run, Cloud Run functions and App Engine don't create it, and are stored only once it exists ([Trace storage overview](https://docs.cloud.google.com/trace/docs/storage-overview)). Without it the agent finds no traces.
+- **Traces need the project's trace storage.** Cloud Trace keeps spans in an observability bucket named `_Trace`. Traces from Cloud Run, Cloud Run functions and App Engine don't create it, and are stored only once it exists ([Trace storage overview](https://docs.cloud.google.com/trace/docs/storage-overview)). Without it `gcp_list_traces` finds none, and `gcp_get_trace` says the project stores no traces.
 - An organization that blocks key creation (`iam.disableServiceAccountKeyCreation`) needs an exception for this account.
 - Monitoring Viewer also covers a Prometheus with `auth: google` (slice 19.1c). It must then be granted on the project in that Prometheus's URL, which with a metrics scope is the scoping project. See [Azure Monitor and Google Managed Prometheus](optimizer.md#azure-monitor-and-google-managed-prometheus-azure-google).
 
@@ -1478,7 +1478,8 @@ The audit log is where a Change shows: the prompt tells the agent to read `log_i
 | `Google Cloud error 403: PERMISSION_DENIED ...` | A role is missing, or the API isn't enabled in the project |
 | `Google Cloud error 400: INVALID_ARGUMENT ...` | Google could not read the filter or the query. Its message says why |
 | `Google Cloud error 429: RESOURCE_EXHAUSTED ...` | The project's read quota is used up |
-| `no trace ... in this project: ...` | The project has no trace with that id, or it stores no traces at all (see the notes under **Service account**) |
+| `no trace ... in this project: ...` | The project has no trace with that id |
+| `this project stores no traces: ...` | Cloud Trace has no `_Trace` bucket for the project, so no trace can be read (see the notes under **Service account**) |
 | `Google Cloud error 302: Found` | Something sent the Hub elsewhere. It was not followed |
 | `Google Cloud error: its answer was not the API's` | A page came back, not data: a proxy |
 | `Google Cloud took too long to answer: ...` | No answer in 30 seconds. The agent narrows the filter or the minutes |

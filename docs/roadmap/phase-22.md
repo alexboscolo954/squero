@@ -292,6 +292,7 @@ Said in the grill as built without asking:
 
 **Built (2026-12-06):**
 - `servers/gcp.py`: the seven tools over Google's REST APIs with `httpx`. No SDK, and no call to Google's MCP servers.
+- `get_trace` says when the project stores no traces (added after the live look found the sandbox without a `_Trace` bucket), so the model stops looking for an id.
 - `contracts.py`: the `gcp` block. A `vendor: gcp` block is refused under any name, naming the new fields.
 - The Hub's list has every tool as a read, and each claims read-only: none needs approval.
 - **The vendor is gone:** its registry entry, its schema snapshot (17 tools), and its drift check in hub-smoke and `make snapshots`. No remote Vendor server is left in the registry.
@@ -300,7 +301,7 @@ Said in the grill as built without asking:
 - `tests/fixtures/surface/gcp.json`: its Tool surface.
 - `docs/contracts.md`: [Google Cloud](../contracts.md#google-cloud), with the service account, limits, errors and how to move a vendor block over.
 
-**Tests:** 179 in `tests/test_gcp.py`, with two Contracts on two projects, each with its own key; 141 mutations, all caught. Every line and branch of `servers/gcp.py` runs. The three tests of a remote Vendor server moved to `tests/test_vendor_remote.py`.
+**Tests:** 180 in `tests/test_gcp.py`, with two Contracts on two projects, each with its own key; 150 mutations, all caught. Every line and branch of `servers/gcp.py` runs. The three tests of a remote Vendor server moved to `tests/test_vendor_remote.py`.
 
 **Checked (2026-12-06), free:**
 - Every request's method, path and parameters against Google's API discovery documents (Logging v2, Monitoring v3 and v1, Cloud Trace v1).
@@ -324,7 +325,7 @@ Said in the grill as built without asking:
   - The sandbox has none. Cloud Run marked 122 of the run's 392 requests as sampled, and Cloud Trace answers each of their ids with `404 ... _Trace bucket not found in project ...`.
   - Nothing wrote spans through the Telemetry API, so that known gap of the Cloud Trace API is not the cause here.
   - The bucket list itself could not be read: the Observability API is off in the sandbox, and nothing was enabled for the look.
-- **A project without trace storage reads as one without traces.** `list_traces` answers with an empty list, as Google does, and `get_trace` says `no trace ... in this project`. Neither says that the project stores none.
+- **A project without trace storage lists no traces, and nothing says why.** `list_traces` answers with an empty list, as Google does. Only `get_trace` can tell: Cloud Trace answers it with `_Trace bucket not found`, and the tool then says `this project stores no traces` in place of `no trace ... in this project`.
 - **`gcp-who-deployed` depends on thirty errors coming before the audit entries.** With the ten the first, derived copy had (the October answers passed through the Builtin), the trimmed audit entries started inside the output cap and `read_more` was not needed.
 - **The eval exercised the log tool only.** The model called `list_timeseries` once in six runs and the trace tools never, so the metric and trace tools' answers have not been judged by a model.
 - **An audit entry shows the first 1,000 characters of what was sent.** In the recorded deploy, the changed setting (`UPSTREAM_TIMEOUT_MS`) is about 1,450 characters into a system event's body, so it is not shown. The entry still says who deployed, what and when; the service's own logs show the timeout.

@@ -71,6 +71,11 @@ VALUE_LIMIT = 200
 FILTER_LIMIT = 2000
 WHY_LIMIT = 200
 TRACE_ID = re.compile(r"[0-9a-fA-F]{32}")
+NO_STORE = "_Trace bucket not found"  # Cloud Trace's 404 where a project stores no spans
+UNSTORED = (
+    "this project stores no traces: Cloud Trace has no _Trace bucket for it. "
+    "Don't look for a trace here; read its logs and metrics"
+)
 STATUS_LABELS = ("/http/status_code", "http.status_code", "http.response.status_code")
 Align = Literal["mean", "max", "min", "sum", "rate", "delta", "p50", "p95", "p99"]
 Reduce = Literal["sum", "mean", "max", "min", "p50", "p95", "p99"]
@@ -456,12 +461,12 @@ def build_server(
             raise ToolError(f"Google Cloud unreachable: {type(e).__name__}") from None
         if resp.status_code == 401:  # a token Google no longer takes is not kept
             held["token"] = ""
-        if resp.status_code == 404 and missing:
-            raise ToolError(missing)
         try:
             data = resp.json()
         except ValueError:
             data = None
+        if resp.status_code == 404 and missing:
+            raise ToolError(UNSTORED if NO_STORE in _why(data, secret) else missing)
         if resp.status_code != 200:
             said = _why(data, secret) or resp.reason_phrase
             raise ToolError(f"Google Cloud error {resp.status_code}: {said}")
