@@ -1,0 +1,190 @@
+[
+  {
+    "scenario": "grafana-log-patterns",
+    "passed": true,
+    "failures": [],
+    "category": "dependency_failure",
+    "tool_calls": 7,
+    "seconds": 25.7,
+    "calls": [
+      "grafana_list_datasources",
+      "grafana_query_loki_patterns",
+      "grafana_list_loki_label_values",
+      "grafana_query_loki_logs",
+      "grafana_query_loki_logs",
+      "grafana_query_loki_logs",
+      "grafana_generate_deeplink"
+    ],
+    "call_log": [
+      {
+        "name": "grafana_list_datasources",
+        "args": {},
+        "error": false
+      },
+      {
+        "name": "grafana_query_loki_patterns",
+        "args": {
+          "datasource_uid": "loki",
+          "logql": "{service_name=\"payments\"}"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_list_loki_label_values",
+        "args": {
+          "datasource_uid": "loki",
+          "label": "service_name"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_query_loki_logs",
+        "args": {
+          "datasource_uid": "loki",
+          "logql": "sum by (level) (count_over_time({service_name=\"payments\"} |= \"fraud-check\" [5m]))"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_query_loki_logs",
+        "args": {
+          "datasource_uid": "loki",
+          "logql": "sum(count_over_time({service_name=\"payments\"} |= \"connection refused\" [5m]))"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_query_loki_logs",
+        "args": {
+          "datasource_uid": "loki",
+          "logql": "{service_name=\"payments\"} |= \"fraud-check\" != \"connection refused\"",
+          "limit": 10
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_generate_deeplink",
+        "args": {
+          "datasource_uid": "loki",
+          "query": "{service_name=\"payments\"} |= \"connection refused\""
+        },
+        "error": false
+      }
+    ],
+    "proposed": [],
+    "dropped_links": 0,
+    "report": "## About 1 in 6 POST /charge requests in shop/payments fail with a 502 because the fraud-check risk service refuses connections (dial tcp fraud-check.risk.svc.cluster.local:8443: connection refused). Payments itself is healthy, and most charges still succeed. I couldn't check fraud-check directly because it has no logs in Loki.\n\n**Root cause** (medium confidence, `dependency_failure`): The fraud-check service (fraud-check.risk.svc.cluster.local:8443) in the risk namespace is refusing TCP connections from payments. When payments can't run the risk check, it fails the charge with status 502. Over the last hour Loki grouped 335 charge lines into the 'charge order=<_> failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443: connect: connection refused' pattern, against 1595 in the status=200 pattern. That is about 17% of charges, and the errors are mixed in with successful charges. 'Connection refused' rather than a timeout means nothing is listening on that port behind the service: the pods are down or restarting, there are no endpoints, or the port is wrong. This is an inference. Loki only has logs from payments and storefront, so I had nothing from fraud-check to confirm its state or any rollout. I also didn't see a payments rollout. The rest of payments' log patterns (slow serializer, pool stats, feature flag) are normal background, not the failure.\n**Severity:** high  \u00b7  **Affected:** shop/Deployment/payments, risk/Service/fraud-check\n\n**Evidence**\n- `grafana_query_loki_patterns`: Over the last 60 minutes of {service_name=\"payments\"}, Loki grouped 335 error lines into the 'charge order=<_> failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443: connect: connection refused' pattern, against 1595 in the 'charge order=<_> status=200' pattern. No other error pattern appeared. (http://localhost:13000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22payments%5C%22%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221796569780000%22%2C%22to%22%3A%221796573380000%22%7D%7D%7D)\n- `grafana_query_loki_logs`: Raw payments logs (namespace shop) show the failure still happening at 2026-12-06T16:09:38Z: 'charge order=o-078fb908 failed status=502: risk check unavailable ... connection refused' (trace_id 34d1edb2ee5e7859de2dc5efad4b2382), between successful status=200 charges. My filtered and count queries came back as these same unfiltered lines, so I don't have an error count over time.\n- `grafana_list_loki_label_values`: Only 'payments' and 'storefront' appear as service_name in Loki. fraud-check has no logs there, so I couldn't check its own health from Loki.\n\n**Recommendations**\n1. Check the fraud-check workload in the risk namespace: run kubectl -n risk get pods,endpoints svc/fraud-check and look for CrashLoopBackOff, 0 ready pods, missing endpoints, or a targetPort that doesn't match 8443.\n2. Check fraud-check's rollout history (kubectl -n risk rollout history deploy/fraud-check) and recent events. If a new revision went out shortly before the alert, roll it back. That would make this a bad rollout rather than a plain dependency failure.\n3. Open trace 34d1edb2ee5e7859de2dc5efad4b2382 in Tempo to confirm where the failing request goes.\n4. If fraud-check needs time to recover, page the risk team. Consider a degraded mode for payments (queue for review, or fail-open within policy) instead of returning 502 to customers.\n5. Once fraud-check is fixed, confirm the 502 pattern drops to zero in payments logs and the alert clears."
+  },
+  {
+    "scenario": "grafana-slow-traces",
+    "passed": true,
+    "failures": [],
+    "category": "dependency_failure",
+    "tool_calls": 11,
+    "seconds": 29.0,
+    "calls": [
+      "grafana_list_datasources",
+      "grafana_search_tempo_traces",
+      "grafana_query_loki_patterns",
+      "grafana_get_tempo_trace",
+      "grafana_query_loki_patterns",
+      "grafana_search_tempo_traces",
+      "grafana_list_loki_label_values",
+      "grafana_get_tempo_trace",
+      "grafana_generate_deeplink",
+      "grafana_generate_deeplink",
+      "grafana_generate_deeplink"
+    ],
+    "call_log": [
+      {
+        "name": "grafana_list_datasources",
+        "args": {},
+        "error": false
+      },
+      {
+        "name": "grafana_search_tempo_traces",
+        "args": {
+          "datasource_uid": "tempo",
+          "query": "{resource.service.name=\"storefront\" && duration > 2s}"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_query_loki_patterns",
+        "args": {
+          "datasource_uid": "loki",
+          "logql": "{service_name=\"storefront\"}"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_get_tempo_trace",
+        "args": {
+          "datasource_uid": "tempo",
+          "trace_id": "32ad0c67a9d2bac6803c6d8bf0359457"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_query_loki_patterns",
+        "args": {
+          "datasource_uid": "loki",
+          "logql": "{service_name=\"inventory\"}"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_search_tempo_traces",
+        "args": {
+          "datasource_uid": "tempo",
+          "query": "{span.db.namespace=\"inventory\" && resource.service.name!=\"inventory\"}"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_list_loki_label_values",
+        "args": {
+          "datasource_uid": "loki",
+          "label": "service_name"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_get_tempo_trace",
+        "args": {
+          "datasource_uid": "tempo",
+          "trace_id": "65f91904ac7e1f1ccbdfa73ea887d549"
+        },
+        "error": true
+      },
+      {
+        "name": "grafana_generate_deeplink",
+        "args": {
+          "datasource_uid": "tempo",
+          "query": "32ad0c67a9d2bac6803c6d8bf0359457"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_generate_deeplink",
+        "args": {
+          "datasource_uid": "tempo",
+          "query": "{resource.service.name=\"storefront\" && duration > 2s}"
+        },
+        "error": false
+      },
+      {
+        "name": "grafana_generate_deeplink",
+        "args": {
+          "datasource_uid": "loki",
+          "logql": "{service_name=\"storefront\"}",
+          "query": "{service_name=\"storefront\"}"
+        },
+        "error": true
+      }
+    ],
+    "proposed": [],
+    "dropped_links": 0,
+    "report": "## p99 latency on storefront GET /product/{sku} is about 2.5\u20133.3s. Nearly all of that time is spent in the inventory service's `SELECT ... FOR UPDATE` against inventory-db (Postgres), which is waiting on a row lock (`db.wait_event=Lock:tuple`). The catalog and pricing calls each finish in about 20ms.\n\n**Root cause** (medium confidence, `dependency_failure`): Storefront is slow because a downstream database is waiting on row locks. In trace 32ad0c67a9d2bac6803c6d8bf0359457 (3279ms total), the inventory span `GET /stock/{sku}` takes 3232ms. Almost all of it is its child DB span `SELECT qty FROM stock WHERE sku = $1 FOR UPDATE` on inventory-db.shop.svc (3226ms, `db.wait_event=Lock:tuple`). In the same trace, catalog took 14ms and pricing 21ms. So a read path is taking a row lock (`FOR UPDATE`) on stock rows, and it is waiting behind other transactions holding locks on those rows. Those could be other product reads for the same SKU or a long-running writer. I could not identify which session holds the locks: Loki only has logs for storefront and payments, nothing from inventory or the database. I also could not see a deploy history, so a recent code change that added `FOR UPDATE` can't be confirmed or ruled out.\n**Severity:** medium  \u00b7  **Affected:** shop/service/storefront, shop/service/inventory, shop/database/inventory-db\n\n**Evidence**\n- `grafana_search_tempo_traces`: 20 storefront `GET /product/{sku}` traces over 2s in the last few minutes (2498\u20133332ms); each touches catalog, pricing and inventory. (http://localhost:13000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%7Bresource.service.name%3D%5C%22storefront%5C%22+%26%26+duration+%3E+2s%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221796569780000%22%2C%22to%22%3A%221796573380000%22%7D%7D%7D)\n- `grafana_get_tempo_trace`: Trace 32ad0c67a9d2bac6803c6d8bf0359457 (3279ms): inventory `GET /stock/{sku}` 3232ms \u2192 `SELECT qty FROM stock WHERE sku = $1 FOR UPDATE` 3226ms, db.wait_event=Lock:tuple, server inventory-db.shop.svc; catalog 14ms, pricing 21ms.\n- `grafana_query_loki_patterns`: The only storefront log pattern is `GET <_> 200 <_> <_>` (710 lines): no errors, the requests are just slow.\n- `grafana_list_loki_label_values`: Loki has logs only for payments and storefront, none for inventory or inventory-db, so I couldn't identify the session holding the lock from logs.\n\n**Recommendations**\n1. On inventory-db, find the session holding the lock: query `pg_stat_activity` joined with `pg_locks` for long-running or 'idle in transaction' sessions on the stock table. If one is stuck, end it with `pg_terminate_backend`, after approval.\n2. Check whether a batch job, migration or bulk stock update is running against inventory.stock and holding row locks.\n3. Check inventory's recent deploys for a change that added `FOR UPDATE` to the read-only stock lookup. A product page read shouldn't lock rows, so remove `FOR UPDATE` from that query or add `NOWAIT`/`SKIP LOCKED` with a lock_timeout.\n4. Set a short timeout on storefront's call to inventory and a fallback (for example, show availability as unknown) so product pages don't block on stock locks.\n5. Send inventory service and Postgres logs to Loki so lock waits can be diagnosed in future."
+  }
+]
