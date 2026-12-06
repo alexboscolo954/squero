@@ -1,0 +1,146 @@
+[
+  {
+    "scenario": "gcp-cloudrun-bad-timeout",
+    "passed": true,
+    "failures": [],
+    "category": "bad_rollout",
+    "tool_calls": 6,
+    "seconds": 26.3,
+    "calls": [
+      "gcp_list_log_entries",
+      "gcp_list_log_entries",
+      "read_more",
+      "read_more",
+      "read_more",
+      "gcp_list_log_entries"
+    ],
+    "call_log": [
+      {
+        "name": "gcp_list_log_entries",
+        "args": {
+          "filter": "severity>=ERROR AND resource.labels.service_name=\"checkout\"",
+          "limit": 20
+        },
+        "error": false
+      },
+      {
+        "name": "gcp_list_log_entries",
+        "args": {
+          "filter": "log_id(\"cloudaudit.googleapis.com/activity\")",
+          "minutes": 240,
+          "limit": 20
+        },
+        "error": false
+      },
+      {
+        "name": "read_more",
+        "args": {
+          "result_id": "rce4955",
+          "grep": "cloudaudit"
+        },
+        "error": false
+      },
+      {
+        "name": "read_more",
+        "args": {
+          "result_id": "r217b4d",
+          "grep": "00001"
+        },
+        "error": false
+      },
+      {
+        "name": "read_more",
+        "args": {
+          "result_id": "rce4955",
+          "grep": "TIMEOUT",
+          "fields": "timestamp,log,audit.request,audit.response,json"
+        },
+        "error": false
+      },
+      {
+        "name": "gcp_list_log_entries",
+        "args": {
+          "filter": "resource.labels.revision_name=\"checkout-00001\" OR (resource.labels.service_name=\"checkout\" AND \"inventory\" AND severity<ERROR)",
+          "limit": 20
+        },
+        "error": false
+      }
+    ],
+    "proposed": [],
+    "dropped_links": 0,
+    "report": "## Cloud Run service checkout returns 503s because revision checkout-00002-kz8 sets the inventory call timeout to 1 ms. oncall@example.com deployed it at 20:28:29Z. Every inventory lookup now gives up during the TLS handshake. The previous revision ran with a 2000 ms timeout.\n\n**Root cause** (high confidence, `bad_rollout`): At 2026-12-06T20:28:29Z oncall@example.com ran a gcloud Services.ReplaceService on checkout, which created revision checkout-00002-kz8. The new revision starts up logging \"checkout listening, inventory timeout 1 ms\". The first revision started at 20:22:41Z logging \"inventory timeout 2000 ms\". A 1 ms limit is too short for even a TLS handshake to the inventory upstream. Every request logs \"inventory lookup failed after 1 ms: URLError: ... The handshake operation timed out\" and returns 503 within about 7\u201312 ms. In the logs I saw, every request since 20:38 failed this way. I couldn't see the exact env var or flag that was changed because the audit request body was cut off in the output, and I didn't check whether the 2000 ms revision ever served traffic successfully.\n**Severity:** critical  \u00b7  **Affected:** shop-prod-4f2a/CloudRunService/checkout, shop-prod-4f2a/CloudRunRevision/checkout-00002-kz8\n\n**Evidence**\n- `gcp_list_log_entries`: Each request to checkout-00002-kz8 logs ERROR \"inventory lookup failed after 1 ms: URLError: <urlopen error _ssl.c:994: The handshake operation timed out>\" (timeout_ms=1, upstream=inventory), followed by an HTTP 503 with about 7\u201312 ms latency. Seen continuously from 20:38:45Z to 20:39:22Z.\n- `gcp_list_log_entries`: Audit activity log at 2026-12-06T20:28:29Z: oncall@example.com ran google.cloud.run.v1.Services.ReplaceService on services/checkout with gcloud 589.0.0, status ok. System events show revision checkout-00002-kz8 Ready at 20:28:32Z.\n- `gcp_list_log_entries`: Startup logs show the change: 20:22:41Z \"checkout listening, inventory timeout 2000 ms\" (first revision), then 20:28:32Z and 20:28:33Z \"checkout listening, inventory timeout 1 ms\" (new revision).\n\n**Recommendations**\n1. Send all traffic back to the previous revision now: run `gcloud run services update-traffic checkout --to-revisions=<previous revision>=100 --region us-central1`. Find its exact name with `gcloud run revisions list --service checkout`; its name was not in the logs I saw. Before you do, check that this revision actually served traffic successfully with the 2000 ms timeout, because I didn't confirm that.\n2. Or deploy a fixed revision that sets the inventory timeout back to 2000 ms (or another tested value). First find which env var or flag was set to 1 in checkout-00002-kz8 with `gcloud run revisions describe checkout-00002-kz8`.\n3. After the change, check that the 5xx rate on run.googleapis.com/request_count falls and that the 'inventory lookup failed' logs stop.\n4. Ask oncall@example.com why the timeout was changed. Add validation (for example a minimum timeout) and a canary or gradual traffic split for checkout deploys."
+  },
+  {
+    "scenario": "gcp-who-deployed",
+    "passed": true,
+    "failures": [],
+    "category": null,
+    "tool_calls": 6,
+    "seconds": 20.7,
+    "calls": [
+      "gcp_list_log_entries",
+      "gcp_list_log_entries",
+      "gcp_list_log_entries",
+      "read_more",
+      "read_more",
+      "read_more"
+    ],
+    "call_log": [
+      {
+        "name": "gcp_list_log_entries",
+        "args": {
+          "filter": "log_id(\"cloudaudit.googleapis.com/activity\") AND resource.labels.service_name=\"checkout\"",
+          "minutes": 1440
+        },
+        "error": false
+      },
+      {
+        "name": "gcp_list_log_entries",
+        "args": {
+          "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"checkout\" AND httpRequest.status=503",
+          "minutes": 1440,
+          "limit": 20
+        },
+        "error": false
+      },
+      {
+        "name": "gcp_list_log_entries",
+        "args": {
+          "filter": "log_id(\"cloudaudit.googleapis.com/activity\")",
+          "minutes": 1440
+        },
+        "error": false
+      },
+      {
+        "name": "read_more",
+        "args": {
+          "result_id": "r464b63",
+          "grep": "cloudaudit"
+        },
+        "error": false
+      },
+      {
+        "name": "read_more",
+        "args": {
+          "result_id": "r464b63",
+          "grep": "checkout-00001",
+          "fields": "timestamp,log,http.status,resource.labels.revision_name"
+        },
+        "error": false
+      },
+      {
+        "name": "read_more",
+        "args": {
+          "result_id": "r464b63",
+          "grep": "\"status\": 503",
+          "fields": "timestamp,http.status,resource.labels.revision_name"
+        },
+        "error": false
+      }
+    ],
+    "proposed": [],
+    "dropped_links": 0,
+    "report": null,
+    "answer": "**oncall@example.com** deployed the failing revision, **checkout-00002-kz8**, on **2026-12-06 at 20:28:29 UTC**. They used gcloud 589.0.0.\n\n- **The deploy:** the admin-activity audit log shows a `google.cloud.run.v1.Services.ReplaceService` call on `services/checkout` (us-central1) by oncall@example.com at 20:28:29.214Z, with status ok. It created revision checkout-00002-kz8 (creationTimestamp 20:28:29.417Z, creator oncall@example.com, operation-id 53379e2f-\u2026). The revision was Ready at 20:28:32 (\"Deploying revision succeeded in 3.05s\"), and the checkout service was Ready on it at 20:28:33.\n- **The same person created the service:** oncall@example.com also created checkout at 20:22:35, with the first revision checkout-00001-lsk.\n- **The 503s:** every 503 I found came from checkout-00002-kz8, about every 3 s (20:38:45\u201320:39:22 UTC in the entries I could see). I found no 503s from checkout-00001-lsk. The log query only returned the newest 50 entries, so I can't tell exactly when after the 20:28 deploy the 503s began.\n- **Likely cause:** each 503 is paired with the app log `inventory lookup failed after 1 ms: URLError \u2026 handshake operation timed out` and `timeout_ms: 1`. The inventory timeout in this revision appears to be set to 1 ms, which looks like a misconfiguration in the new revision. I didn't check revision 00001's timeout, so I can't confirm this deploy changed it.\n\n**Suggested next steps:** send traffic back to checkout-00001-lsk, or redeploy with a sensible inventory timeout. Ask oncall@example.com what changed in the 20:28 deploy.\n\n**Evidence**\n- `gcp_list_log_entries`: cloudaudit.googleapis.com/activity, 2026-12-06T20:28:29.214Z: who=oncall@example.com, method google.cloud.run.v1.Services.ReplaceService on namespaces/shop-prod-4f2a/services/checkout, status ok, client gcloud 589.0.0\n- `gcp_list_log_entries`: system_event 20:28:32Z: 'Ready condition status changed to True for Revision checkout-00002-kz8 with message: Deploying revision succeeded in 3.05s.' creationTimestamp 20:28:29.417938Z, serving.knative.dev/creator oncall@example.com, operation-id 53379e2f-bc50-40cf-80c2-d8babd879593\n- `gcp_list_log_entries`: run.googleapis.com/requests: GET https://checkout-a1b2c3d4e5-uc.a.run.app/ status 503 on revision checkout-00002-kz8 repeatedly from 20:38:45Z to 20:39:22Z (newest 50 entries); no 503s seen from checkout-00001-lsk\n- `gcp_list_log_entries`: stdout on checkout-00002-kz8: 'inventory lookup failed after 1 ms: URLError: <urlopen error _ssl.c:994: The handshake operation timed out>', timeout_ms=1, upstream=inventory"
+  }
+]
