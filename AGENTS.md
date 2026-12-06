@@ -28,13 +28,13 @@ Read next, in this order when you need depth:
 | [`CONTEXT.md`](CONTEXT.md) | The vocabulary. Every domain term is defined here. |
 | [`README.md`](README.md) | The overview: what the Hub, Relay and Actuator are, the quick start, and a map of the docs below. |
 | [`docs/running-the-hub.md`](docs/running-the-hub.md) | Running the Hub: compose stack, Slack, console, Hub MCP server, models and cost, the `SQUERO_*` configuration table. |
-| [`docs/contracts.md`](docs/contracts.md) | The Contract YAML reference (triage side: Masking, GitOps, Jira, ServiceNow, Checks, Teachings, vendors, clouds). |
+| [`docs/contracts.md`](docs/contracts.md) | The Contract YAML reference (triage side: Masking, GitOps, Jira, ServiceNow, Checks, Teachings, Datadog, Grafana, vendors, clouds). |
 | [`docs/optimizer.md`](docs/optimizer.md) | The optimizer: Sizings, policies, prices, Bill check, cost allocation, Savings, the digest. |
 | [`docs/client-cluster.md`](docs/client-cluster.md) | The Relay and the Actuator in a client's cluster, and their settings. |
 | [`docs/safety.md`](docs/safety.md) | The full safety model. |
 | [`docs/development.md`](docs/development.md) | Testing, evals and their results, MCP servers on their own, design notes. |
 | [`docs/roadmap.md`](docs/roadmap.md) | Where the project is, what is next ("## Next"), live checks owed, one row per phase, "How every slice ships", Deferred. Each phase has its own page in [`docs/roadmap/`](docs/roadmap) (`phase-NN.md`, `audit.md`), plus `decisions.md` and `releases.md`. The source of truth for project state. |
-| [`docs/adr/`](docs/adr) | Six decisions that are hard to reverse (0001 Category is a root-cause class, 0002 Hub and Relay with the Hub's own read/write list, 0003 Contract data in private git, 0004 standing approval for Sizings, 0005 Reflexes may raise limits, Sizings never do, 0006 Placement is a preference, never a requirement, and never moves a running pod, with one requirement for spot: an On-demand minimum is kept off spot nodes). |
+| [`docs/adr/`](docs/adr) | Seven decisions that are hard to reverse (0001 Category is a root-cause class, 0002 Hub and Relay with the Hub's own read/write list, 0003 Contract data in private git, 0004 standing approval for Sizings, 0005 Reflexes may raise limits, Sizings never do, 0006 Placement is a preference, never a requirement, and never moves a running pod, with one requirement for spot: an On-demand minimum is kept off spot nodes, 0007 every Integration is the Hub's own code calling the vendor's API, no vendor MCP server). |
 
 ## 2. Setup and commands
 
@@ -58,6 +58,7 @@ uv run ruff format src tests                      # fix formatting
 | `make hub-smoke` | The Hub's compose stack: health, public boundary, backups | CI (Docker) |
 | `make console-check` | The React console: `npm ci`, regenerate API types, typecheck, lint, test, build (in a Node container) | CI |
 | `make console-types` | Regenerate `console/openapi.json` and `console/src/api-types.ts` from the Hub's OpenAPI | after any API change |
+| `make surface` | Regenerate each Builtin's Tool surface file (`tests/fixtures/surface/*.json`) from the code | after any change to a Builtin's tools; then the evals (section 6, step 5) |
 | `make snapshots` | Regenerate vendor tool-schema snapshots from the pinned binaries in the image | rare |
 | `make cluster demo lab` | The kind demo and the persistent optimizer lab (Prometheus + load generators) | local |
 
@@ -109,10 +110,12 @@ src/squero/
   webhooks.py      Outbound webhooks (19.3): what a Contract's Operator channel gets, as
                    signed JSON events to one URL; in order, retried, never blocking the Hub.
   evals.py         Scenario replay and scoring.
+  surface.py       Each Builtin's Tool surface, read from the code for its committed file (22.1a).
   cli.py           The `squero` command.
   servers/         One MCP server per integration: kubernetes, prometheus, runbooks, jira,
-                   servicenow, aws, incidents, sizing, and vendors.py (the registry of vendor
-                   servers, with snapshots/ of their tool schemas).
+                   servicenow, aws, datadog, grafana, incidents, sizing, and vendors.py (the registry of vendor
+                   servers, with snapshots/ of their tool schemas; Phase 22 replaces each
+                   with a Builtin and then deletes it, ADR 0007).
 tests/             pytest. conftest.py has make_contract(); fake_prometheus.py; fixtures/.
 evals/             scenarios/ (recorded tool outputs), results/ (committed runs), record_*.py.
 deploy/            base/ (kustomize), actions/ and gitops/ (RBAC overlays), hub/ (compose stack).
@@ -161,7 +164,8 @@ examples/          Example inputs.
 ## 5. Vocabulary
 
 Use the terms in `CONTEXT.md` exactly and do not invent synonyms: Contract, Operator,
-Integration, Hub, Alert, Alert group, Investigation, Triage, Question, Check, Report,
+Integration, Builtin, Vendor server, Tool surface, Hub, Alert, Alert group, Investigation,
+Triage, Question, Check, Report,
 Evidence, Runbook, Category, Recommendation, Proposed action, Approval decision, Executed
 action, Teaching, Workload, Sizing, Sizing policy, Waste, Idle GPU, Unrequested GPU, Stale notice, Outbound webhook, Automation, Actuator, Actuation, Revert, Reflex, Step-up, Startup boost, Burst, OOM kill, Need, Floor, Weekly profile, Backtest, Room, Blocker, Node that could go, Placement, Pinned node, Spot node, Spot ratio, On-demand minimum, Protocol, Fleet,
 List price, Bill, Savings, Scenario, Expectation. A *Sizing* is machine output for a
@@ -185,7 +189,9 @@ by phase and number (for example 10.5b). A slice that changes behaviour follows
    Contracts, proving A's data never reaches B.
 5. **Rerun the real evals** when anything the model sees changes: the prompt, tool names,
    descriptions or schemas, or the Report schema. Commit the results under `evals/results/`.
-   No Scenario may regress.
+   No Scenario may regress. A Builtin's Tool surface is a committed file
+   (`tests/fixtures/surface/`): when its test fails, a tool's name, description or schema
+   changed, so run `make surface`, commit the files and rerun the evals.
 6. **Keep `make lint` and the full suite green**, and `make console-check` when the API or
    console changed (commit the regenerated `console/openapi.json` and `api-types.ts`).
 7. **Update the docs**: the page in `docs/` the feature belongs to (Contract fields in
@@ -270,7 +276,8 @@ Docs are for humans first. Every Markdown file follows these rules:
   checks cost money. Give an estimate, wait for a yes, and keep tests on a cheap model
   (`SQUERO_MODEL` overrides the default).
 - **Generated files are not hand-edited**: `uv.lock`, `console/openapi.json`,
-  `console/src/api-types.ts`, `src/squero/servers/snapshots/*.json`, and recorded runs in
+  `console/src/api-types.ts`, `src/squero/servers/snapshots/*.json`,
+  `tests/fixtures/surface/*.json` (`make surface`), and recorded runs in
   `evals/results/`.
 
 ## 9. Evals
@@ -301,11 +308,16 @@ and failures, `report` compares with the estimate). Tests use `httpx.MockTranspo
 the exact request body, parsing, the failure text and that the secret is never sent in the
 wrong place or stored.
 
-**Add a vendor integration.** Add a `Spec` to `servers/vendors.py` (command in the Hub's
-code, allowed environment variables, which are secrets), a snapshot of its tool schemas
-(`make snapshots`), and a recorded Scenario if the agent will use it. A remote vendor
-has `urls` and an `auth` instead of a command; behind a login it sets `login`, and its
-snapshot is taken with its own variables (`docs/contracts.md`, Schema snapshots).
+**Add an integration.** A Builtin, never a vendor's MCP server (ADR 0007): the registry in
+`servers/vendors.py` takes no new vendor, and Phase 22 deletes it. Follow `servers/aws.py`,
+`servers/servicenow.py`, `servers/datadog.py` and `servers/grafana.py`: a typed `Strict` block in `contracts.py`, a `build_server` that
+keeps the credential in its closure and calls the vendor's API with `httpx` (no SDK), fixed
+typed tools annotated read-only, `ACCESS`, a `GUIDE`, and a probe in `agent.probes`. The Hub
+writes every request; the host is fixed or the Contract's own `https://` URL; a name that goes into a path is checked and sent as one segment; a redirect is
+never followed. Tests use `httpx.MockTransport`, assert the exact request and the error text
+without the secret, and prove with two Contracts that each credential goes only to its own
+host. Run `make surface` and commit the new Builtin's Tool surface file. Add a recorded
+Scenario if the agent will use it.
 
 ## 11. Git and releases
 

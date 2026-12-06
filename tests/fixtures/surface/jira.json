@@ -1,0 +1,42 @@
+[
+  {
+    "name": "jira_get_issue",
+    "description": "One issue of this Contract's project (e.g. OPS-123): its description, how it\nwas resolved, and its latest comments.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ]
+    }
+  },
+  {
+    "name": "jira_search_issues",
+    "description": "Issues in this Contract's Jira project that mention the words of `text` (a\nservice, an error message), created in the last `days`, newest first.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "days": {
+          "default": 365,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 10,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    }
+  }
+]

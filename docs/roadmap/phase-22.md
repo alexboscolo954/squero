@@ -1,0 +1,280 @@
+# Phase 22: Integrations as the Hub's own code
+
+**In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
+
+**Status:** grilled 2026-12-06. 4 of 7 slices built (22.0, 22.1a, 22.1b and 22.2, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial, and 22.2's two evals for the owner's yes.
+
+**Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
+
+**Done when:** `servers/vendors.py`, `servers/snapshots/` and the two vendor binaries are gone. Every Scenario that used a Vendor server's tools is recorded again from a real system and passes. Each Builtin has an isolation test with two Contracts.
+
+| Slice | What | Status |
+|---|---|---|
+| [22.0](#220-the-decision) | The decision: ADR 0007, the terms, this page | ✅ done |
+| [22.1a](#221a-the-tool-surface-files) | Each Builtin's Tool surface as a committed file, and the test that compares it with the code | ✅ done |
+| [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
+| [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built; evals owed |
+| [22.3](#223-google-cloud) | Google Cloud as a Builtin | Not built |
+| [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
+| [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
+
+## Decisions (grill, 2026-12-06)
+
+One round, ten decisions, all answers the recommended ones.
+
+**Starting point:**
+- Eight Builtins. Three call a vendor's REST API with `httpx`: `aws`, `jira`, `servicenow`.
+- Three Vendor servers in the registry: `grafana` and `azure` (pinned binaries on the Hub) and `gcp` (Google's remote servers). A fourth, `datadog`, was built but never committed (19.6b).
+- Five recorded Scenarios use a Vendor server's tools: two Grafana, two Google Cloud, one Azure.
+- The owner's reference for the new shape: HolmesGPT and OpenSRE, which both call vendor APIs from their own code.
+
+**Decisions:**
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | All four move: Grafana, Azure, Google Cloud, Datadog. The registry is deleted after the last one | Two frameworks cost more than one. The two binaries are still tools the Hub didn't write |
+| 2 | The Builtin's shape as it is: an in-process MCP server per Integration. No new abstraction | The gate, the Relay's forwarding, the audit log and replay hang on it |
+| 3 | No code is copied from HolmesGPT or OpenSRE (both Apache 2.0). Their endpoints and ideas are used, and they are credited | Their code depends on their own frameworks. This repo's rules mean a rewrite anyway |
+| 4 | Fixed, typed tools, all on. A Contract's optional `tools: [names]` narrows them | Every tool is a read the Hub wrote. `aws` works this way |
+| 5 | A typed Contract block per Integration. The `vendor:` block is refused at load once its slice ships, naming the new fields | `env` and `env_secrets` exist only because a subprocess needed variables |
+| 6 | A tool keeps its name where the tool is kept. Its schema and output are the Hub's own. All five Scenarios are recorded again from real systems | Guides, Teachings and past Reports name these tools. A recording should hold what the new tool returns |
+| 7 | Datadog's login is one access token, as a Bearer header. The API key and application key pair is refused | One secret, scoped read-only by Datadog |
+| 8 | Few tools. Datadog: eight. Azure: about twelve, not 62. Grafana and Google Cloud: what their Scenarios use, plus traces | Each tool is code to test and keep working. A Scenario or a client asks for the next |
+| 9 | Each Builtin's Tool surface is a committed file, checked by a test | A change the model sees then fails a test until the evals are rerun |
+| 10 | A new Phase 22 with ADR 0007. 19.6b is superseded by 22.1 | It reverses decisions of Phases 4 and 5 |
+
+**Also decided:**
+- **Order:** Datadog, Grafana, Google Cloud, Azure, then the removal.
+  - *Why Datadog first:* no Scenario to regress, and its trial has a clock.
+  - *Why Azure last:* the widest surface.
+- **No vendor SDK:** `httpx` and the standard library only.
+- **New Relic stays Deferred.** Its reasons were its MCP server's. As a Builtin it would use New Relic's API, when a client uses New Relic.
+- **Both paths run side by side** until 22.5. A Contract moves when its Integration's slice ships.
+- **One release after 22.5**, unless the owner asks for one earlier.
+
+## How the safety model carries over
+
+| Property | Through a Vendor server | As a Builtin |
+|---|---|---|
+| Read-only | The vendor's own flag, the Hub's list, the credential's scope | No write request exists in the code. The Hub's list, and the credential's scope |
+| The Hub's read and write list | The Contract's `tools` map | `ACCESS` in the module. Same code hides what isn't on it |
+| The approval gate | `gated()` | `gated()`, not touched |
+| Isolation | A subprocess with only its Contract's variables | One server per Contract, its credential in a closure, its host fixed |
+| Code beside the secrets | A vendor's binary, with a restricted environment | None of a vendor's |
+| What replay builds tools from | A schema snapshot | The real tool definitions, as for `aws` |
+| A vendor that changes | `--check` shows a schema diff | Fixtures recorded from a real account, the Health probe, live checks |
+| What the model sees changing | The snapshot's diff | The Tool surface file's diff |
+
+**The one rule that loosens:** a Contract no longer has to name each tool (decision 4).
+
+## 22.0 The decision
+
+**What:** the decision written down, before any code.
+
+**Built (2026-12-06):**
+- [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md). ADR 0002 points to it from its "Vendor MCP servers" section.
+- `CONTEXT.md`: **Builtin**, **Vendor server** and **Tool surface**.
+- This page. Phase 19's page marks 19.6b superseded. `decisions.md`'s Integrations row has the new decision.
+- `AGENTS.md`'s recipe: a new Integration is a Builtin, and the registry takes no new vendor.
+
+**Tests:** none. Docs only: no code, no tool and no prompt changed, so no eval rerun.
+
+## 22.1 Datadog
+
+Two slices. 22.1a gives every Builtin that exists its Tool surface file, so Datadog's tools arrive with theirs. 22.1b is the Datadog Builtin.
+
+**Decided (second grill, 2026-12-06):** seven decisions, all answers the recommended ones. The first is the split itself; the other six are under [22.1b](#221b-the-datadog-builtin).
+
+### 22.1a The Tool surface files
+
+**What:** one committed file per Builtin with what the model sees of its tools, and a test that compares each file with the code.
+
+**Decided:**
+- **Its own slice, before Datadog** (grill). It covers the eight Builtins that exist.
+- **A file holds each tool's name as mounted, its description and its input schema.** That is what a model is bound to. Annotations and the output schema stay out: the model doesn't see them.
+- **Read the way the agent gets its tools:** through the Hub's list, so a hidden tool is not in a file.
+- **One fixed Contract:** the replay's, with every Builtin and actions on. It is the widest surface, and a schema names the Contract's clusters and namespaces.
+- **A schema's arguments keep the code's order.** The model sees that order too.
+
+**Built (2026-12-06):**
+- `squero.surface`: `build()` reads every Builtin's tools, `write()` files them, `stale()` names the Builtins whose file differs.
+- `make surface` writes `tests/fixtures/surface/<builtin>.json`. Eight files, 28 tools.
+- The test's failure says what to do: run `make surface`, commit the result, rerun the evals.
+- `AGENTS.md`: the files are generated, and a changed file is the sign of step 5 (the evals).
+
+**Tests:** 23 in `tests/test_surface.py`; 12 mutations, all caught. No eval rerun: no tool, description or schema changed.
+
+**Known limits:**
+- **The guides are not in the files.** A Builtin's guide is prompt text the model sees too; a change to one still means an eval rerun, and nothing fails to say so.
+- **One Contract's shape only.** Prometheus without clusters and Kubernetes without actions offer other tools; their tests cover those, the files don't.
+- **Vendor servers have no file.** Their schema snapshots do that job until 22.5 deletes them.
+- **A tool is filed by its name's prefix.** Two Builtins named so that one starts the other's would need a better rule; none is.
+
+### 22.1b The Datadog Builtin
+
+**What:** a `datadog` Builtin over Datadog's API at the Contract's site. Triage only.
+
+**Decided (first grill, 2026-12-06):**
+- **Carried over from 19.6b:** the site is one of Datadog's seven. Sizings never come from Datadog's metrics. No tool that writes, runs code, reads end users' sessions (RUM) or reads notebooks.
+- **The host** is `api.<site>`. The token goes there only.
+- **The login** is one access token, a service account's or a personal one, as `Authorization: Bearer`. Datadog's docs say such a token needs no API key.
+- **The token's scopes are the hard limit:** each product's read scope and nothing else.
+- **Eight tools to start:** monitors, log search, log aggregation, metric query, metric search, span search, span aggregation, events.
+  - Incidents, hosts and dashboards come when a Scenario shows a gap.
+
+**Decided (second grill, 2026-12-06):**
+
+| # | Decision | Why |
+|---|---|---|
+| 2 | The tools get the Hub's own names: `datadog_search_monitors`, `datadog_search_logs`, `datadog_aggregate_logs`, `datadog_query_metrics`, `datadog_search_metrics`, `datadog_search_spans`, `datadog_aggregate_spans`, `datadog_search_events` | Nothing committed uses the names of Datadog's MCP server. These say the system and the verb |
+| 3 | The model writes Datadog's query strings; the Hub writes the rest of the request. No extra scope per Contract | A query language can't be narrowed safely by the Hub. The token's organization and scopes are the boundary |
+| 4 | On a rate limit (429) the tool doesn't retry. It fails and says how many seconds until the limit resets | A retry holds the Investigation and spends the same limit. The agent can go on with other Evidence |
+| 5 | Health is one monitors search. A Contract's `tools:` list must keep `search_monitors`, or the Contract is refused at load | The cheapest read every Datadog organization answers |
+| 6 | No links to Datadog in a Report yet | A link is built from an answer's fields; real answers come first |
+| 7 | The owner starts the trial once 22.1b is green on Datadog's documented shapes | The trial's 14 days then go to fixtures, the live read and the Scenario |
+
+**Built without asking** (said in the grill):
+- **How far back:** `minutes`, capped at 7 days, as `aws`.
+- **Caps:** 50 rows by default and 100 at most; a log message cut at 1,000 characters; 20 metric series.
+- **Aggregation:** a count, or one percentile or average of one measure, grouped by at most two facets.
+- **An error** is its status and Datadog's message on one line, cut at 200 characters.
+- **Seven sites, none of them the government ones.**
+- **The setup guide advises a service account's token.**
+- **The Contract block:** `name: datadog`, `site`, `token_secret`, and the optional `tools`.
+
+**Built without asking** (found while building):
+- **A `vendor:`, `env:` or `env_secrets:` field under `name: datadog` is refused**, naming the new fields. Datadog never was a Vendor server, so nothing committed breaks.
+- **`search_metrics` filters names in the Hub.** Datadog's list of metrics takes tags, not a name. The older search by name is deprecated.
+- **The guide names only the tools a Contract kept.**
+- **A Scenario saved from a Contract with a `tools` list keeps the list**, so replay offers the same tools.
+- **Each row's own attributes** go to the model as one line of JSON, cut at 500 characters. A metric series keeps its newest 300 points.
+- **A timeout inside Datadog is said.** It answers with some of the rows; the tool's answer says they are not all.
+- **`squero mcp datadog`** runs the server on its own, as for Jira and ServiceNow.
+
+**Built (2026-12-06):**
+- `servers/datadog.py`: the eight tools over Datadog's API with `httpx`. No SDK, and no code from HolmesGPT or OpenSRE.
+- `contracts.py`: the `datadog` block. The API key and application key pair is refused at load.
+- The Hub's list has every tool as a read, and each claims read-only: none needs approval.
+- Health is one monitors search of one row.
+- `tests/fixtures/surface/datadog.json`: its Tool surface.
+- `docs/contracts.md`: [Datadog](../contracts.md#datadog), with setup, scopes, limits and errors.
+
+**Tests:** 99 in `tests/test_datadog.py`, with two Contracts on two sites; 72 mutations, all caught. No existing eval was rerun: no Scenario uses Datadog, and no other Builtin's Tool surface changed.
+
+**What the owner's 14-day trial is for:** fixtures recorded from real answers, one live read, the recorded Scenario and its eval (a cost estimate and the owner's yes first).
+
+**Known limits:**
+- **Built on Datadog's documented answers.** No real organization has been read. To confirm there: the time range as milliseconds, where a span's error and duration sit, and the size of the metric list.
+- **Datadog's two pages disagree on the span limit:** 50 requests a minute, or 300 an hour. The tool says what the answer's header says.
+- **Not checked:** whether a trial may create an access token.
+- **No Scenario yet**, so no eval has seen these tools or their guide.
+- The uncommitted 19.6b work is kept as a patch outside the repo, as a reference. Nothing of it is committed.
+
+## 22.2 Grafana
+
+**What:** a `grafana` Builtin over Grafana's HTTP API, in place of the `grafana` vendor (`mcp-grafana`). Loki's logs and Tempo's traces are read through Grafana's datasource proxy with the Contract's one service account token. A Report's links to Grafana are built by the Hub.
+
+**Decided (grill, 2026-12-06, six decisions, all as recommended):**
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | The ten tools the two Scenarios use, with their names kept: `list_datasources`, three for Loki's labels and stats, `query_loki_patterns`, `query_loki_logs`, `search_tempo_traces`, `get_tempo_trace`, `list_tempo_attribute_values`, `generate_deeplink` | A Builtin starts with what a Scenario uses (ADR 0007). Guides, Teachings and past Reports name these tools |
+| 2 | Loki and Tempo through Grafana's datasource proxy, with the one token. A datasource's uid counts only if Grafana's own list has it, of the type the tool reads | One credential per Contract, and the Hub never holds a datasource's address or login |
+| 3 | `url` is `https://` only. Plain `http://` only for `localhost` and `127.0.0.1` | The token travels with every request. The demo's port-forward still works |
+| 4 | `generate_deeplink` stays, as the Hub's own Link tool | The Operator opens what the agent saw. The link-tool rule already keeps every other URL out |
+| 5 | `get_tempo_trace` returns a summary: root, total time, the 30 slowest spans with their attributes, every error span | A whole trace can be thousands of spans. The slow span and the error are the Evidence |
+| 6 | One slice | The Builtin, the vendor's removal and the recordings can't ship apart: a Scenario names the tools |
+
+Said in the grill as built without asking:
+
+| What | Value |
+|---|---|
+| The block | `name: grafana`, `url`, `token_secret`, optional `org_id`, optional `tools` |
+| Health | One read of the datasource list. A `tools` list must keep `list_datasources` |
+| How far back | `minutes`, capped at 7 days |
+| Log lines | 50 by default, 100 at most, each cut at 1,000 characters |
+| Patterns, traces | The 20 most frequent patterns, 20 traces |
+| Patterns without Loki's pattern ingester | The tool says so |
+| An error | One line, cut at 200 characters, never the token. No redirect followed |
+| A link | Only to the Contract's own Grafana |
+| The `vendor: grafana` block | Refused at load, naming the new fields |
+
+**Built without asking, beyond that list:**
+- **A LogQL metric query is read too.** `query_loki_logs` gives its series: at most 20, each with its newest 300 points.
+- **Error spans are bounded:** 50, with the rest counted. Decision 5 said every one; a trace of thousands of failed spans would not fit.
+- **A span in a summary** has its parent's name, when it started after the trace began, and up to 20 attributes. An error span adds its status message and up to 5 events.
+- **A name that goes into a path** (a label, a trace attribute, a trace id) is checked for its form and sent as one path segment. A datasource's uid too.
+- **Every request is a GET.** Grafana's proxy takes the reads the tools need as GETs.
+- **A link's time range is fixed** when it is built, so it shows the same data later. It opens Explore, for a Loki or a Tempo datasource; a trace's id opens that trace.
+- **A missing trace and a missing pattern ingester have their own messages.** Both are a 404 from behind the proxy.
+- **No answer in 30 seconds** says to narrow the query, not only that Grafana is unreachable.
+- **`list_datasources`** gives uid, name and type only, and can keep one type or the names containing a text. At most 100.
+- **Grafana's host counts as the Contract's own** in the check that shared Runbooks name no client.
+- **The registry's link list is deleted** (`Spec.links`): no vendor has a Link tool now.
+- **`squero mcp grafana`** runs the server on its own.
+
+**Built (2026-12-06):**
+- `servers/grafana.py`: the ten tools over Grafana's API with `httpx`. No SDK, and no code from `mcp-grafana`.
+- `contracts.py`: the `grafana` block. A `vendor: grafana` block is refused under any name, naming the new fields.
+- The Hub's list has every tool as a read, and each claims read-only: none needs approval.
+- `generate_deeplink` is the Hub's one Link tool, when the Contract has it.
+- **The vendor is gone:** its registry entry, its schema snapshot, its binary in the Dockerfile, and its drift check in hub-smoke and `make snapshots`.
+- Both Scenarios recorded again through the Builtin, and `evals/record_grafana.py` rewritten for it.
+- `tests/fixtures/surface/grafana.json`: its Tool surface.
+- `docs/contracts.md`: [Grafana](../contracts.md#grafana), with setup, limits, errors and how to move a vendor block over.
+
+**Tests:** 216 in `tests/test_grafana.py`, with two Contracts on two Grafanas; 190 mutations, all caught. Every line and branch of `servers/grafana.py` runs.
+
+**Checked (2026-12-06), free, against a real Grafana:** the demo's LGTM image (`grafana/otel-lgtm:0.35.0`: Grafana 13.2.2, Loki, Tempo) with the demo's telemetry, run with Docker.
+- **A service account with the Viewer role is enough:** it lists the datasources and reads Loki and Tempo through the proxy. A write through the proxy is refused by Grafana itself.
+- **Tempo's paths behind the proxy** are the ones Tempo documents: `/api/search`, `/api/traces/<id>`, `/api/v2/search/tag/<name>/values`.
+- All ten tools answered, and every refusal read as written.
+- Both of these were listed as unchecked in the grill.
+
+**Evals owed:** the two Grafana Scenarios, on the new recordings. Their tools' schemas, answers and guide changed. No other Scenario sees Grafana, and no other Builtin's Tool surface changed. A cost estimate and the owner's yes come first.
+
+**Known limits:**
+- **Only Loki and Tempo.** `mcp-grafana`'s other tools are gone with it: Prometheus through Grafana (the `prometheus` integration reads it), dashboards, alert rules, Pyroscope.
+- **Checked on one Grafana version, self-hosted.** Grafana Cloud and older versions are not checked.
+- **The Scenarios were recorded outside kind:** the same image, flags and telemetry, with Docker in a cloud container.
+- **Two requests per read:** the datasource list, then the read.
+- **A Grafana with anonymous access on** answers a wrong token as the anonymous user, so its Health can be green with a bad token.
+- **A Contract with a `vendor: grafana` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-grafana-vendor) has the table.
+- Grafana Alerting as an alert source (4.3d) is not a tool and didn't change.
+
+## 22.3 Google Cloud
+
+**What:** a `gcp` Builtin over the Logging, Monitoring and Trace APIs, with the token the Hub already mints from the Contract's key (`GoogleKey`, read-only scopes).
+
+**Planned:**
+- The tools the two Scenarios use (log names, log entries, metric descriptors, time series, PromQL), plus traces.
+- The Bill and Google Managed Prometheus already use the same key. They find it by `Contract.gcp_vendor()`, which moves with the block.
+- Both Scenarios recorded again in the sandbox, after a cost estimate and the owner's yes.
+
+## 22.4 Azure
+
+**What:** an `azure` Builtin over Azure Resource Manager, Azure Monitor and Log Analytics, with the Entra token the Hub already mints.
+
+**Planned:**
+- About twelve tools: resources and their groups, the activity log (a Change), metrics and their definitions, log queries, resource health, and the App Service read the Scenario uses.
+- Still left out, as today: Key Vault, app settings, Cosmos documents.
+- The Bill and Azure Monitor's Prometheus already use the same app. They find it by `Contract.azure_vendor()`, which moves with the block.
+- The Scenario recorded again in the sandbox, after a cost estimate and the owner's yes.
+- `azmcp` leaves the Dockerfile.
+
+## 22.5 Removal
+
+**What:** what no Integration uses any more is deleted.
+
+**Planned:**
+- `servers/vendors.py`'s registry, proxies, `capture` and `drift`. The token helpers other modules import (`GoogleKey`) move, not go.
+- `servers/snapshots/`, `squero integrations snapshot` and `make snapshots`.
+- The `Vendor` Contract block, and 19.6a's login path with its tests.
+- `docs/contracts.md`'s Vendor integrations section, and `AGENTS.md`'s map and recipe.
+- Then one release.
+
+## Live checks and owed items
+
+- Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
+- Grafana (22.2): the two Scenarios again from the kind demo, and their eval (a cost estimate and the owner's yes first).
+- Google Cloud (22.3) and Azure (22.4): each Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).

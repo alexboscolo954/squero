@@ -2,7 +2,7 @@ CLUSTER := squero
 CTX     := kind-$(CLUSTER)
 PG      := pgvector/pgvector:0.8.7-pg17-trixie
 
-.PHONY: console-dev console-types console-check lint test db cluster demo lgtm lab lab-grafana integration image snapshots deploy-smoke hub-smoke rbac-check down
+.PHONY: console-dev console-types console-check surface lint test db cluster demo lgtm lab lab-grafana integration image snapshots deploy-smoke hub-smoke rbac-check down
 
 lint:
 	uv run ruff check .
@@ -92,6 +92,9 @@ console-types: ## the console app's API types, from the Hub's OpenAPI (commit bo
 	uv run python -c "from squero.webapp import openapi; print(openapi(), end='')" > console/openapi.json
 	$(NPM) run -s types
 
+surface: ## each Builtin's Tool surface, from the code (commit it, and rerun the evals: the model sees the change)
+	uv run python -c "from pathlib import Path; from squero import surface; surface.write(Path('tests/fixtures/surface'))"
+
 console-check: ## the console app: install, types in sync, typecheck, lint, test, build
 	$(NPM) ci --ignore-scripts --no-fund --no-audit
 	$(MAKE) console-types
@@ -105,9 +108,6 @@ console-dev: ## Vite on 127.0.0.1:5173 against a local Hub (SQUERO_DEV_HUB, SQUE
 	cd console && npm ci --no-fund --no-audit && npm run dev
 
 snapshots: image ## vendors' tool schemas, from the pinned binaries in the image
-	docker run --rm squero:ci integrations snapshot grafana --out - \
-	  >src/squero/servers/snapshots/grafana.json.tmp
-	mv src/squero/servers/snapshots/grafana.json.tmp src/squero/servers/snapshots/grafana.json
 	docker run --rm squero:ci integrations snapshot azure --out - \
 	  >src/squero/servers/snapshots/azure.json.tmp
 	mv src/squero/servers/snapshots/azure.json.tmp src/squero/servers/snapshots/azure.json

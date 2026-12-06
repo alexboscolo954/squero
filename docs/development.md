@@ -24,6 +24,7 @@ The project has four test layers. Each proves something different.
 - **A rejected proposed action never reaches the Kubernetes API.**
 - Webhook auth, dedup, approval over HTTP.
 - Contract config: every validation rule, SOPS secrets that never print, and one Contract's key never decrypting another's.
+- Each Builtin's Tool surface is the committed one (see [The Tool surface files](development.md#the-tool-surface-files)).
 
 ### Integration (kind, CI)
 
@@ -51,6 +52,21 @@ The project has four test layers. Each proves something different.
 **Where:** `uv run squero eval`.
 
 **What it proves:** triage and Answer quality on scenarios recorded from the kind demo, replayed through the real MCP tool definitions. See [Evals](development.md#evals).
+
+### The Tool surface files
+
+`tests/fixtures/surface/<builtin>.json` holds what the model sees of a Builtin's tools: each one's name, description and input schema.
+
+```bash
+make surface      # write the files again, from the code
+```
+
+- A test compares each file with the code. It fails when a tool is added, removed or renamed, or when a description or a schema changes.
+- When it fails on purpose: run `make surface`, commit the files with the change, and rerun the evals.
+  - *Why:* the diff is exactly what the model will see differently.
+- The files are generated. Don't edit them by hand.
+- They are read from one fixed Contract (the replay's, every Builtin, actions on), so they hold no Contract's data.
+- A Builtin's guide is not in its file. A guide change still means an eval rerun.
 
 ### Scripted models and the database
 
@@ -570,6 +586,43 @@ So the default model became Opus 5.5 at its default effort, medium.
 
 Not fixed: Sonnet 5.5's looping on Questions. A Hub that sets `SQUERO_MODEL` to it keeps it.
 
+### Grafana as a Builtin (2026-12-06)
+
+Slice 22.2 replaced `mcp-grafana` with the Hub's own `grafana` Builtin. The tools keep their names, but their arguments, their answers and the guide are the Hub's own now. So both Grafana Scenarios were recorded again, through the new code.
+
+**The sections above this one describe the vendor server.** Their results are history: they were scored on `mcp-grafana`'s tools.
+
+What the model sees differently:
+
+- **Arguments:** `datasource_uid`, `minutes`, `logql` or `query`. No RFC 3339 times, no output format.
+- **A trace is a summary:** its root, total time, the 30 slowest spans with their parent's name, and the error spans. The vendor's tool returned every span, and a link the Hub then dropped.
+- **Log lines** come newest first with their labels, capped at 100.
+- **A link** needs only the datasource's uid, the query and the minutes.
+
+How they were recorded:
+
+- From the demo's LGTM image (`grafana/otel-lgtm:0.35.0`, Grafana 13.2.2) with the flags [`demo/lgtm.yaml`](../demo/lgtm.yaml) gives it, and [`demo/telemetry.py`](../demo/telemetry.py) sending the same synthetic logs and traces.
+- It ran with Docker beside the recorder, not inside kind. The image, flags and telemetry are the same.
+- Through a service account with the **Viewer** role, which is what [contracts.md](contracts.md#grafana) asks for.
+- Every call went through the Hub's real path (`build_mcp`).
+
+To record them again:
+
+```bash
+make lgtm    # or, without kind: the image and the two telemetry loops with Docker
+kubectl --context kind-squero -n observability port-forward svc/lgtm 13000:3000 &
+# a Viewer service account and its token, with the demo image's own admin login
+curl -s -u admin:admin -H 'Content-Type: application/json' \
+  -d '{"name":"squero","role":"Viewer"}' http://localhost:13000/api/serviceaccounts
+curl -s -u admin:admin -H 'Content-Type: application/json' \
+  -d '{"name":"record"}' http://localhost:13000/api/serviceaccounts/<id>/tokens
+GRAFANA_TOKEN=<the key it printed> uv run python evals/record_grafana.py
+```
+
+- Wait about ten minutes after the telemetry starts, so Loki has written chunks and its stats aren't zero.
+- **The replay gap stays:** each tool keeps one recorded result, matched on its datasource only. A link replays the same way.
+- **The evals have not been rerun on these recordings yet.** They cost money, so they wait for the owner's yes ([Phase 22](roadmap/phase-22.md#222-grafana)).
+
 ## What a triage looks like
 
 This is real output from `claude-sonnet-5-5` on the `checkout` scenario: a rollout dropped `DATABASE_URL`. It ran on tool outputs **recorded from the kind demo**, and was replayed.
@@ -633,6 +686,8 @@ uv run squero mcp prometheus --contract demo-shop --transport http --port 8765
 | kubernetes | `list_pods`, `describe_pod`, `get_events`, `pod_logs`, `list_deployments`, `describe_deployment` (with rollout history), `recent_changes` (every rollout in the Contract's namespaces on that cluster, with what it changed: images, env var names, Helm chart; plus ArgoCD syncs and Flux Kustomization and HelmRelease releases from the cluster's `gitops_namespaces`); opt-in: `evict_pod`, `scale_deployment`. Each takes a `cluster` from the Contract's clusters |
 | prometheus | `query`, `query_range` (summarized per series), `active_alerts` |
 | runbooks | `runbook_for_alert`, `search_runbooks`, `read_runbook` |
+| datadog | `search_monitors`, `search_logs`, `aggregate_logs`, `query_metrics`, `search_metrics`, `search_spans`, `aggregate_spans`, `search_events`: the Contract's Datadog organization, through Datadog's API |
+| grafana | `list_datasources`, `list_loki_label_names`, `list_loki_label_values`, `query_loki_stats`, `query_loki_patterns`, `query_loki_logs`, `search_tempo_traces`, `get_tempo_trace`, `list_tempo_attribute_values`, `generate_deeplink`: the Contract's Grafana, Loki and Tempo through Grafana's datasource proxy |
 | incidents | `search`, `read`: the Contract's own past Triage Reports. Hub only (it reads the Hub's database), so not served by `squero mcp` |
 
 ## Design notes

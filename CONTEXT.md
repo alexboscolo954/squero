@@ -24,6 +24,26 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 - Its tools are what the agent can use while working for that Contract.
 - _Avoid_: Toolset, plugin
 
+**Builtin**: An Integration whose tools are the Hub's own code: it calls the outside system's API itself, with the Contract's credentials ([ADR 0007](docs/adr/0007-integrations-are-the-hubs-own-code.md)).
+- The Hub writes every request. The model passes values, never a path, a method or a host.
+- Every Integration is one, or becomes one in Phase 22.
+- _Avoid_: Native integration, connector, direct integration (**Direct** is where the credentials are held, not whose code runs)
+
+**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry: Azure's and Google Cloud's, until Phase 22 replaces each with a Builtin (Grafana's was replaced in slice 22.2).
+- Its tools and their schemas are the vendor's, kept as a schema snapshot.
+- No new one is added.
+- _Avoid_: Vendor integration (for a Builtin of a vendor's product), plugin
+
+**Tool surface**: What the model sees of an Integration's tools: each one's name, description and schema.
+- A Builtin's is the Hub's own, kept as a committed file that a test compares with the code (Phase 22).
+- A change to it is a change to what the model sees, so the evals are rerun.
+- _Avoid_: Schema snapshot (that is a Vendor server's tools, saved because the Hub didn't write them)
+
+**Link tool**: A tool whose whole answer is one URL the Hub may show as an Evidence link.
+- The Hub builds the URL itself, from the Contract's own address of that system. Grafana's `generate_deeplink` is the one today.
+- A Report shows a link only if a Link tool returned exactly it during the Run. A URL in a log line or any other answer is client data, and is dropped.
+- _Avoid_: Deeplink (that is Grafana's word for its own links), source link
+
 **Hub**: The one always-on service that runs every Investigation for every Contract.
 - It receives alerts and serves the Operator in Slack and the web console.
 - _Avoid_: Server, backend
@@ -67,7 +87,7 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 
 **Relay**: A small process inside a client's network that serves one of a Contract's clusters (the cluster is reached `via: relay`): it holds that cluster's credentials and runs its Kubernetes tools and its Prometheus queries, for the agent and for the Hub's own reads.
 - It connects out to the Hub with a token bound to that Contract and cluster, so the client network accepts no inbound connections.
-- The agent's reasoning, the allowlist and the approval gate stay in the Hub; cloud and vendor integrations stay Direct.
+- The agent's reasoning, the allowlist and the approval gate stay in the Hub; cloud and vendor integrations stay Direct, as Builtins too.
 - Only tool calls and their results pass through the Relay.
 - A Run that calls a Relay that isn't connected, or doesn't answer within the call timeout, ends Failed ("Relay offline"): its Report would otherwise read as if the cluster had been seen.
 - The Actuator has its own token and connection, so the Relay never holds write access.
