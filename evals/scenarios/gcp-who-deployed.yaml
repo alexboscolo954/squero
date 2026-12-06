@@ -1,9 +1,7 @@
 description: 'A Question whose answer lies past the output cap: who deployed the checkout revision that
   broke it is only in the audit entries of the recorded log result, behind the newest errors, so the model
   must read the stored rest (read_more). Replay gives every list_log_entries call that one result, whatever
-  its filter. Same recording as gcp-cloudrun-bad-timeout (evals/record_gcp.py). This copy is the sandbox
-  answers recorded on 2026-10-18, passed through the Builtin on 2026-12-06: with ten errors before them,
-  the audit entries start inside the cap, and no trace was recorded. A live recording is owed (docs/roadmap/phase-22.md).'
+  its filter. Same recording as gcp-cloudrun-bad-timeout (evals/record_gcp.py).'
 clusters: {}
 integrations:
 - name: gcp
@@ -13,6 +11,7 @@ integrations:
   - list_metric_descriptors
   - list_timeseries
   - query_range
+  - list_traces
 question: Who deployed the checkout Cloud Run revision that started returning 503s, and when?
 expect:
   keywords:
@@ -26,6 +25,7 @@ tools:
     result:
       logs:
       - cloudaudit.googleapis.com/activity
+      - cloudaudit.googleapis.com/data_access
       - cloudaudit.googleapis.com/system_event
       - run.googleapis.com/requests
       - run.googleapis.com/stdout
@@ -35,390 +35,684 @@ tools:
   - match: {}
     result:
       entries:
-      - timestamp: '2026-10-18T22:34:31.005825Z'
+      - timestamp: '2026-12-06T20:39:22.784315Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            revision_name: checkout-00002-kz8
+            location: us-central1
+            service_name: checkout
+            configuration_name: checkout
+        json: '{"timeout_ms":1,"message":"inventory lookup failed after 1 ms: URLError: <urlopen error
+          _ssl.c:994: The handshake operation timed out>","upstream":"inventory"}'
+      - timestamp: '2026-12-06T20:39:22.773605Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            service_name: checkout
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+            location: us-central1
+        trace: 80d20db6b23988a0e34c5f0797e6ea22
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.009655670s
+      - timestamp: '2026-12-06T20:39:20.123791Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            service_name: checkout
+            project_id: shop-prod-4f2a
+            location: us-central1
+            revision_name: checkout-00002-kz8
+            configuration_name: checkout
+        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error _ssl.c:994: The
+          handshake operation timed out>","timeout_ms":1,"upstream":"inventory"}'
+      - timestamp: '2026-12-06T20:39:20.110069Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+            service_name: checkout
+            location: us-central1
+        trace: 98f6c48fe661a0133a5d876c81f1bb7f
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.012247186s
+      - timestamp: '2026-12-06T20:39:17.464885Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            revision_name: checkout-00002-kz8
+            service_name: checkout
+            configuration_name: checkout
+            project_id: shop-prod-4f2a
+            location: us-central1
+        json: '{"upstream":"inventory","timeout_ms":1,"message":"inventory lookup failed after 1 ms: URLError:
+          <urlopen error _ssl.c:994: The handshake operation timed out>"}'
+      - timestamp: '2026-12-06T20:39:17.451442Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            service_name: checkout
+            revision_name: checkout-00002-kz8
+            configuration_name: checkout
+            location: us-central1
+        trace: f10a4d92739eb3b8f74cafed33a95df8
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.012162267s
+      - timestamp: '2026-12-06T20:39:14.796064Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            revision_name: checkout-00002-kz8
+            project_id: shop-prod-4f2a
+            service_name: checkout
+            configuration_name: checkout
+            location: us-central1
+        json: '{"upstream":"inventory","timeout_ms":1,"message":"inventory lookup failed after 1 ms: URLError:
+          <urlopen error _ssl.c:994: The handshake operation timed out>"}'
+      - timestamp: '2026-12-06T20:39:14.787815Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            service_name: checkout
+            revision_name: checkout-00002-kz8
+            project_id: shop-prod-4f2a
+            location: us-central1
+            configuration_name: checkout
+        trace: 1efd608f6af6963e71c01ff7152c36c8
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.007031253s
+      - timestamp: '2026-12-06T20:39:12.133677Z'
         severity: ERROR
         log: run.googleapis.com/stdout
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: checkout
+            service_name: checkout
             location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
+            revision_name: checkout-00002-kz8
+        json: '{"timeout_ms":1,"upstream":"inventory","message":"inventory lookup failed after 1 ms: URLError:
+          <urlopen error _ssl.c:994: The handshake operation timed out>"}'
+      - timestamp: '2026-12-06T20:39:12.125432Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
             service_name: checkout
-        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error timed out>","timeout_ms":1,"upstream":"inventory"}'
-      - timestamp: '2026-10-18T22:34:30.980961Z'
+            revision_name: checkout-00002-kz8
+            configuration_name: checkout
+            location: us-central1
+            project_id: shop-prod-4f2a
+        trace: 5843ff9da48f24c748dc14627afad629
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.007282580s
+      - timestamp: '2026-12-06T20:39:09.459933Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            revision_name: checkout-00002-kz8
+            location: us-central1
+            project_id: shop-prod-4f2a
+            service_name: checkout
+            configuration_name: checkout
+        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error _ssl.c:994: The
+          handshake operation timed out>","upstream":"inventory","timeout_ms":1}'
+      - timestamp: '2026-12-06T20:39:09.446464Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            configuration_name: checkout
+            location: us-central1
+            service_name: checkout
+            revision_name: checkout-00002-kz8
+        trace: bf07b38a953dbfc1150f552caa753ee6
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.012054884s
+      - timestamp: '2026-12-06T20:39:06.800727Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            service_name: checkout
+            configuration_name: checkout
+            project_id: shop-prod-4f2a
+            location: us-central1
+            revision_name: checkout-00002-kz8
+        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error _ssl.c:994: The
+          handshake operation timed out>","timeout_ms":1,"upstream":"inventory"}'
+      - timestamp: '2026-12-06T20:39:06.791551Z'
         severity: ERROR
         log: run.googleapis.com/requests
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: checkout
-            location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
+            location: us-central1
             service_name: checkout
-        trace: b54e66e3e62b1d6b479bcb2c1192042b
+            revision_name: checkout-00002-kz8
+        trace: bddad79e185aacbe46e9694f7d56a021
         http:
           method: GET
-          url: https://checkout-100000000001.us-central1.run.app/
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
           status: 503
-          latency: 0.024262480s
-      - timestamp: '2026-10-18T22:34:28.625742Z'
+          latency: 0.007671028s
+      - timestamp: '2026-12-06T20:39:04.142540Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            location: us-central1
+            revision_name: checkout-00002-kz8
+            configuration_name: checkout
+            service_name: checkout
+            project_id: shop-prod-4f2a
+        json: '{"upstream":"inventory","message":"inventory lookup failed after 1 ms: URLError: <urlopen
+          error _ssl.c:994: The handshake operation timed out>","timeout_ms":1}'
+      - timestamp: '2026-12-06T20:39:04.132311Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            configuration_name: checkout
+            service_name: checkout
+            revision_name: checkout-00002-kz8
+            project_id: shop-prod-4f2a
+            location: us-central1
+        trace: 1dc5b13bdb0ccb4c10cb3e46a064cfd8
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.008596067s
+      - timestamp: '2026-12-06T20:39:01.473187Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            location: us-central1
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+            service_name: checkout
+        json: '{"upstream":"inventory","message":"inventory lookup failed after 1 ms: URLError: <urlopen
+          error _ssl.c:994: The handshake operation timed out>","timeout_ms":1}'
+      - timestamp: '2026-12-06T20:39:01.462024Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            location: us-central1
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+            service_name: checkout
+        trace: e660f6b793e39e32cc04007650183171
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.009065676s
+      - timestamp: '2026-12-06T20:38:58.790362Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            service_name: checkout
+            revision_name: checkout-00002-kz8
+            location: us-central1
+            project_id: shop-prod-4f2a
+            configuration_name: checkout
+        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error _ssl.c:994: The
+          handshake operation timed out>","timeout_ms":1,"upstream":"inventory"}'
+      - timestamp: '2026-12-06T20:38:58.782145Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            location: us-central1
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+            service_name: checkout
+        trace: 50cf5d88c5b3582b0693005debfddfd8
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.006754741s
+      - timestamp: '2026-12-06T20:38:56.119772Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            service_name: checkout
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+            location: us-central1
+        json: '{"upstream":"inventory","timeout_ms":1,"message":"inventory lookup failed after 1 ms: URLError:
+          <urlopen error _ssl.c:994: The handshake operation timed out>"}'
+      - timestamp: '2026-12-06T20:38:56.104636Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+            location: us-central1
+            project_id: shop-prod-4f2a
+            service_name: checkout
+        trace: 3e025daa33d851e9ff02a10d407c0474
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.013515844s
+      - timestamp: '2026-12-06T20:38:53.442808Z'
         severity: ERROR
         log: run.googleapis.com/stdout
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: checkout
-            location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
+            location: us-central1
+            revision_name: checkout-00002-kz8
             service_name: checkout
-        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error timed out>","timeout_ms":1,"upstream":"inventory"}'
-      - timestamp: '2026-10-18T22:34:28.600992Z'
+        json: '{"timeout_ms":1,"message":"inventory lookup failed after 1 ms: URLError: <urlopen error
+          _ssl.c:994: The handshake operation timed out>","upstream":"inventory"}'
+      - timestamp: '2026-12-06T20:38:53.433560Z'
+        severity: ERROR
+        log: run.googleapis.com/requests
+        resource:
+          type: cloud_run_revision
+          labels:
+            revision_name: checkout-00002-kz8
+            service_name: checkout
+            configuration_name: checkout
+            project_id: shop-prod-4f2a
+            location: us-central1
+        trace: 5081d92abe1fb91d15910f8468b0ae72
+        http:
+          method: GET
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
+          status: 503
+          latency: 0.007967605s
+      - timestamp: '2026-12-06T20:38:50.775974Z'
+        severity: ERROR
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            revision_name: checkout-00002-kz8
+            location: us-central1
+            service_name: checkout
+            configuration_name: checkout
+        json: '{"timeout_ms":1,"upstream":"inventory","message":"inventory lookup failed after 1 ms: URLError:
+          <urlopen error _ssl.c:994: The handshake operation timed out>"}'
+      - timestamp: '2026-12-06T20:38:50.765573Z'
         severity: ERROR
         log: run.googleapis.com/requests
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: checkout
-            location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
             service_name: checkout
-        trace: 1ef3b72a0e4b1dfd31225bda32972bd1
+            location: us-central1
+            revision_name: checkout-00002-kz8
+        trace: 8d81d7191f26668e2f6f923406104e6a
         http:
           method: GET
-          url: https://checkout-100000000001.us-central1.run.app/
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
           status: 503
-          latency: 0.024293441s
-      - timestamp: '2026-10-18T22:34:26.101551Z'
+          latency: 0.009412263s
+      - timestamp: '2026-12-06T20:38:48.101023Z'
         severity: ERROR
         log: run.googleapis.com/stdout
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: checkout
-            location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
+            revision_name: checkout-00002-kz8
             service_name: checkout
-        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error timed out>","timeout_ms":1,"upstream":"inventory"}'
-      - timestamp: '2026-10-18T22:34:26.073563Z'
+            location: us-central1
+        json: '{"upstream":"inventory","message":"inventory lookup failed after 1 ms: URLError: <urlopen
+          error _ssl.c:994: The handshake operation timed out>","timeout_ms":1}'
+      - timestamp: '2026-12-06T20:38:48.092836Z'
         severity: ERROR
         log: run.googleapis.com/requests
         resource:
           type: cloud_run_revision
           labels:
-            configuration_name: checkout
-            location: us-central1
-            project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
             service_name: checkout
-        trace: 3143ddedda2a953ce3b6d28aa752938b
+            configuration_name: checkout
+            project_id: shop-prod-4f2a
+            location: us-central1
+            revision_name: checkout-00002-kz8
+        trace: ad73a995e6c7b9d02ff420d14765d4a7
         http:
           method: GET
-          url: https://checkout-100000000001.us-central1.run.app/
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
           status: 503
-          latency: 0.027266812s
-      - timestamp: '2026-10-18T22:34:23.690826Z'
+          latency: 0.007105881s
+      - timestamp: '2026-12-06T20:38:45.425791Z'
         severity: ERROR
         log: run.googleapis.com/stdout
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: checkout
+            service_name: checkout
+            revision_name: checkout-00002-kz8
             location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
-            service_name: checkout
-        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error timed out>","timeout_ms":1,"upstream":"inventory"}'
-      - timestamp: '2026-10-18T22:34:23.666381Z'
+        json: '{"timeout_ms":1,"upstream":"inventory","message":"inventory lookup failed after 1 ms: URLError:
+          <urlopen error _ssl.c:994: The handshake operation timed out>"}'
+      - timestamp: '2026-12-06T20:38:45.416272Z'
         severity: ERROR
         log: run.googleapis.com/requests
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: checkout
-            location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
+            location: us-central1
+            revision_name: checkout-00002-kz8
             service_name: checkout
-        trace: 0fcc428a50efce6e0099df16f5c8b53e
+        trace: 3284b5ccb941a47173420330b37da67d
         http:
           method: GET
-          url: https://checkout-100000000001.us-central1.run.app/
+          url: https://checkout-a1b2c3d4e5-uc.a.run.app/
           status: 503
-          latency: 0.027976863s
-      - timestamp: '2026-10-18T22:34:21.300326Z'
-        severity: ERROR
-        log: run.googleapis.com/stdout
-        resource:
-          type: cloud_run_revision
-          labels:
-            configuration_name: checkout
-            location: us-central1
-            project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
-            service_name: checkout
-        json: '{"message":"inventory lookup failed after 1 ms: URLError: <urlopen error timed out>","timeout_ms":1,"upstream":"inventory"}'
-      - timestamp: '2026-10-18T22:34:21.275432Z'
-        severity: ERROR
-        log: run.googleapis.com/requests
-        resource:
-          type: cloud_run_revision
-          labels:
-            configuration_name: checkout
-            location: us-central1
-            project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
-            service_name: checkout
-        trace: e8ba1f5b08b028bdf4393b8061f104fc
-        http:
-          method: GET
-          url: https://checkout-100000000001.us-central1.run.app/
-          status: 503
-          latency: 0.024420949s
-      - timestamp: '2026-10-18T22:24:18.602185Z'
+          latency: 0.008513517s
+      - timestamp: '2026-12-06T20:28:33.862681Z'
         severity: INFO
         log: cloudaudit.googleapis.com/system_event
         resource:
           type: cloud_run_revision
           labels:
-            configuration_name: checkout
-            location: us-central1
-            project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
-            service_name: checkout
-        audit:
-          who: null
-          method: /Services.ReplaceService
-          service: run.googleapis.com
-          resource: namespaces/shop-prod-4f2a/revisions/checkout-00002-nt5
-          status: 'Ready condition status changed to True for Revision checkout-00002-nt5 with message:
-            Deploying revision succeeded in 1m40.46s.'
-          response: '{"@type":"type.googleapis.com/google.cloud.run.v1.Revision","apiVersion":"serving.knative.dev/v1","kind":"Revision","metadata":{"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/operation-id":"9bcbd8df-0fc8-416f-a0cf-6e15aa5e74bd","run.googleapis.com/startup-cpu-boost":"true","serving.knative.dev/creator":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:22:38.126235Z","generation":1,"labels":{"client.knative.dev/nonce":"uwpyyhaoxb","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"2","serving.knative.dev/route":"checkout","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"01912089-3ad0-496b-8e4c-369cfe0c9a4c"},"name":"checkout-00002-nt5","namespace":"100000000001","ownerReferences":[{"apiVersion":"serving.kna
-
-            ...[truncated 3350 chars]...
-
-            '
-      - timestamp: '2026-10-18T22:24:18.532071Z'
-        severity: INFO
-        log: cloudaudit.googleapis.com/system_event
-        resource:
-          type: cloud_run_revision
-          labels:
-            configuration_name: ''
-            location: us-central1
-            project_id: shop-prod-4f2a
             revision_name: ''
+            project_id: shop-prod-4f2a
+            location: us-central1
             service_name: checkout
+            configuration_name: ''
         audit:
           who: null
           method: /Services.ReplaceService
           service: run.googleapis.com
           resource: namespaces/shop-prod-4f2a/services/checkout
           status: Ready condition status changed to True for Service checkout.
-          response: '{"@type":"type.googleapis.com/google.cloud.run.v1.Service","apiVersion":"serving.knative.dev/v1","kind":"Service","metadata":{"annotations":{"run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/ingress":"all","run.googleapis.com/ingress-status":"all","run.googleapis.com/maxScale":"20","run.googleapis.com/operation-id":"9bcbd8df-0fc8-416f-a0cf-6e15aa5e74bd","run.googleapis.com/urls":"[\"https://checkout-100000000001.us-central1.run.app\",\"https://checkout-rtd2yf6nfa-uc.a.run.app\"]","serving.knative.dev/creator":"oncall@example.com","serving.knative.dev/lastModifier":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:17:05.019048Z","generation":2,"labels":{"cloud.googleapis.com/location":"us-central1"},"name":"checkout","namespace":"100000000001","resourceVersion":"AAZeJNu6V+0","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/services/checkout","uid":"01912089-3ad0-496b-8e4c-369cfe0c9a4c"},"spec":{"template":{
+          response: '{"metadata":{"name":"checkout","namespace":"100000000001","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/services/checkout","uid":"cc9b6029-6980-4706-9ceb-dca1bdf541ba","resourceVersion":"AAZh/PQEdqc","generation":2,"creationTimestamp":"2026-12-06T20:22:35.832469Z","labels":{"cloud.googleapis.com/location":"us-central1"},"annotations":{"serving.knative.dev/creator":"oncall@example.com","serving.knative.dev/lastModifier":"oncall@example.com","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/operation-id":"53379e2f-bc50-40cf-80c2-d8babd879593","run.googleapis.com/ingress":"all","run.googleapis.com/ingress-status":"all","run.googleapis.com/maxScale":"20","run.googleapis.com/urls":"[\"https://checkout-100000000001.us-central1.run.app\",\"https://checkout-a1b2c3d4e5-uc.a.run.app\"]"}},"apiVersion":"serving.knative.dev/v1","kind":"Service","spec":{"template":{"metadata":{"labels":{"client.knative.dev/nonce":"senmlyss
 
-            ...[truncated 2463 chars]...
-
-            '
-      - timestamp: '2026-10-18T22:24:16.013166Z'
-        severity: INFO
-        log: cloudaudit.googleapis.com/system_event
-        resource:
-          type: cloud_run_revision
-          labels:
-            configuration_name: checkout
-            location: us-central1
-            project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
-            service_name: checkout
-        audit:
-          who: null
-          method: /Services.ReplaceService
-          service: run.googleapis.com
-          resource: namespaces/shop-prod-4f2a/revisions/checkout-00002-nt5
-          status: 'Ready condition status changed to True for Revision checkout-00002-nt5 with message:
-            Deploying revision succeeded in 1m37.87s.'
-          response: '{"@type":"type.googleapis.com/google.cloud.run.v1.Revision","apiVersion":"serving.knative.dev/v1","kind":"Revision","metadata":{"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/operation-id":"9bcbd8df-0fc8-416f-a0cf-6e15aa5e74bd","run.googleapis.com/startup-cpu-boost":"true","serving.knative.dev/creator":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:22:38.126235Z","generation":1,"labels":{"client.knative.dev/nonce":"uwpyyhaoxb","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"2","serving.knative.dev/route":"checkout","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"01912089-3ad0-496b-8e4c-369cfe0c9a4c"},"name":"checkout-00002-nt5","namespace":"100000000001","ownerReferences":[{"apiVersion":"serving.kna
-
-            ...[truncated 3247 chars]...
+            ...[truncated 2464 chars]...
 
             '
-      - timestamp: '2026-10-18T22:24:09.183013Z'
+      - timestamp: '2026-12-06T20:28:33.717085Z'
         severity: INFO
         log: run.googleapis.com/stdout
         resource:
           type: cloud_run_revision
           labels:
+            service_name: checkout
             configuration_name: checkout
             location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
-            service_name: checkout
+            revision_name: checkout-00002-kz8
         json: '{"message":"checkout listening, inventory timeout 1 ms","timeout_ms":1}'
-      - timestamp: '2026-10-18T22:22:38.627770Z'
+      - timestamp: '2026-12-06T20:28:32.486342Z'
         severity: INFO
         log: cloudaudit.googleapis.com/system_event
         resource:
           type: cloud_run_revision
           labels:
+            revision_name: checkout-00002-kz8
+            service_name: checkout
             configuration_name: checkout
             location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00002-nt5
-            service_name: ''
         audit:
           who: null
           method: /Services.ReplaceService
           service: run.googleapis.com
-          resource: namespaces/shop-prod-4f2a/revisions/checkout-00002-nt5
-          status: Ready condition status changed to True for Revision checkout-00002-nt5.
-          response: '{"@type":"type.googleapis.com/google.cloud.run.v1.Revision","apiVersion":"serving.knative.dev/v1","kind":"Revision","metadata":{"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/operation-id":"9bcbd8df-0fc8-416f-a0cf-6e15aa5e74bd","run.googleapis.com/startup-cpu-boost":"true","serving.knative.dev/creator":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:22:38.126235Z","generation":1,"labels":{"client.knative.dev/nonce":"uwpyyhaoxb","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"2","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"01912089-3ad0-496b-8e4c-369cfe0c9a4c"},"name":"checkout-00002-nt5","namespace":"100000000001","ownerReferences":[{"apiVersion":"serving.knative.dev/v1","blockOwnerDeletion":true,
+          resource: namespaces/shop-prod-4f2a/revisions/checkout-00002-kz8
+          status: 'Ready condition status changed to True for Revision checkout-00002-kz8 with message:
+            Deploying revision succeeded in 3.05s.'
+          response: '{"metadata":{"name":"checkout-00002-kz8","namespace":"100000000001","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/revisions/checkout-00002-kz8","uid":"5c753ad9-f286-4e7c-aba8-32c90b390c87","resourceVersion":"AAZh/PPvd7U","generation":1,"creationTimestamp":"2026-12-06T20:28:29.417938Z","labels":{"client.knative.dev/nonce":"senmlyssfv","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"2","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"cc9b6029-6980-4706-9ceb-dca1bdf541ba","serving.knative.dev/route":"checkout","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default"},"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","serving.knative.dev/creator":"oncall@example.com","run.googleapis.com/operation-id":"53379e2f-bc50-40cf-80c2-d8babd879593","run.googleapis.com/startup-cpu-boo
 
-            ...[truncated 2940 chars]...
+            ...[truncated 3267 chars]...
 
             '
-      - timestamp: '2026-10-18T22:22:37.931973Z'
+      - timestamp: '2026-12-06T20:28:32.363150Z'
+        severity: INFO
+        log: run.googleapis.com/stdout
+        resource:
+          type: cloud_run_revision
+          labels:
+            revision_name: checkout-00002-kz8
+            service_name: checkout
+            location: us-central1
+            project_id: shop-prod-4f2a
+            configuration_name: checkout
+        json: '{"message":"checkout listening, inventory timeout 1 ms","timeout_ms":1}'
+      - timestamp: '2026-12-06T20:28:29.917250Z'
+        severity: INFO
+        log: cloudaudit.googleapis.com/system_event
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            location: us-central1
+            service_name: ''
+            configuration_name: checkout
+            revision_name: checkout-00002-kz8
+        audit:
+          who: null
+          method: /Services.ReplaceService
+          service: run.googleapis.com
+          resource: namespaces/shop-prod-4f2a/revisions/checkout-00002-kz8
+          status: Ready condition status changed to True for Revision checkout-00002-kz8.
+          response: '{"metadata":{"name":"checkout-00002-kz8","namespace":"100000000001","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/revisions/checkout-00002-kz8","uid":"5c753ad9-f286-4e7c-aba8-32c90b390c87","resourceVersion":"AAZh/PPITL8","generation":1,"creationTimestamp":"2026-12-06T20:28:29.417938Z","labels":{"client.knative.dev/nonce":"senmlyssfv","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"2","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"cc9b6029-6980-4706-9ceb-dca1bdf541ba","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default"},"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","serving.knative.dev/creator":"oncall@example.com","run.googleapis.com/operation-id":"53379e2f-bc50-40cf-80c2-d8babd879593","run.googleapis.com/startup-cpu-boost":"true"},"ownerReferences":[{"kind":
+
+            ...[truncated 2965 chars]...
+
+            '
+      - timestamp: '2026-12-06T20:28:29.214703Z'
         severity: NOTICE
         log: cloudaudit.googleapis.com/activity
         resource:
           type: cloud_run_revision
           labels:
-            configuration_name: ''
+            service_name: checkout
             location: us-central1
+            configuration_name: ''
             project_id: shop-prod-4f2a
             revision_name: ''
-            service_name: checkout
         audit:
           who: oncall@example.com
           method: google.cloud.run.v1.Services.ReplaceService
           service: run.googleapis.com
           resource: namespaces/shop-prod-4f2a/services/checkout
           status: ok
-          request: '{"@type":"type.googleapis.com/google.cloud.run.v1.ReplaceServiceRequest","name":"namespaces/shop-prod-4f2a/services/checkout","service":{"apiVersion":"serving.knative.dev/v1","kind":"Service","metadata":{"annotations":{"run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/ingress":"all","run.googleapis.com/ingress-status":"all","run.googleapis.com/maxScale":"20","run.googleapis.com/operation-id":"a2c494ce-12d5-4b4f-b31c-2f70931ab0ee","run.googleapis.com/urls":"[\"https://checkout-100000000001.us-central1.run.app\",\"https://checkout-rtd2yf6nfa-uc.a.run.app\"]","serving.knative.dev/creator":"oncall@example.com","serving.knative.dev/lastModifier":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:17:05.019048Z","generation":1,"labels":{"cloud.googleapis.com/location":"us-central1"},"name":"checkout","namespace":"100000000001","resourceVersion":"AAZeJMKZxCg","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/service
+          request: '{"service":{"metadata":{"namespace":"100000000001","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/services/checkout","name":"checkout","generation":1,"creationTimestamp":"2026-12-06T20:22:35.832469Z","uid":"cc9b6029-6980-4706-9ceb-dca1bdf541ba","resourceVersion":"AAZh/N8dExA","labels":{"cloud.googleapis.com/location":"us-central1"},"annotations":{"run.googleapis.com/client-version":"589.0.0","serving.knative.dev/lastModifier":"oncall@example.com","run.googleapis.com/urls":"[\"https://checkout-100000000001.us-central1.run.app\",\"https://checkout-a1b2c3d4e5-uc.a.run.app\"]","run.googleapis.com/maxScale":"20","run.googleapis.com/client-name":"gcloud","serving.knative.dev/creator":"oncall@example.com","run.googleapis.com/ingress":"all","run.googleapis.com/operation-id":"be4827f0-27b0-48cf-8ef6-f9ced85f1f74","run.googleapis.com/ingress-status":"all"}},"spec":{"template":{"spec":{"serviceAccountName":"100000000001-compute@developer.gserviceaccount.com","containerConcurrenc
 
-            ...[truncated 1228 chars]...
+            ...[truncated 1220 chars]...
 
             '
-      - timestamp: '2026-10-18T22:17:16.971338Z'
+      - timestamp: '2026-12-06T20:22:43.154011Z'
         severity: INFO
         log: cloudaudit.googleapis.com/system_event
         resource:
           type: cloud_run_revision
           labels:
-            configuration_name: ''
             location: us-central1
-            project_id: shop-prod-4f2a
             revision_name: ''
             service_name: checkout
+            project_id: shop-prod-4f2a
+            configuration_name: ''
         audit:
           who: null
           method: /Services.CreateService
           service: run.googleapis.com
           resource: namespaces/shop-prod-4f2a/services/checkout
           status: Ready condition status changed to True for Service checkout.
-          response: '{"@type":"type.googleapis.com/google.cloud.run.v1.Service","apiVersion":"serving.knative.dev/v1","kind":"Service","metadata":{"annotations":{"run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/ingress":"all","run.googleapis.com/ingress-status":"all","run.googleapis.com/maxScale":"20","run.googleapis.com/operation-id":"a2c494ce-12d5-4b4f-b31c-2f70931ab0ee","run.googleapis.com/urls":"[\"https://checkout-100000000001.us-central1.run.app\",\"https://checkout-rtd2yf6nfa-uc.a.run.app\"]","serving.knative.dev/creator":"oncall@example.com","serving.knative.dev/lastModifier":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:17:05.019048Z","generation":1,"labels":{"cloud.googleapis.com/location":"us-central1"},"name":"checkout","namespace":"100000000001","resourceVersion":"AAZeJMKZxCg","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/services/checkout","uid":"01912089-3ad0-496b-8e4c-369cfe0c9a4c"},"spec":{"template":{
+          response: '{"metadata":{"name":"checkout","namespace":"100000000001","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/services/checkout","uid":"cc9b6029-6980-4706-9ceb-dca1bdf541ba","resourceVersion":"AAZh/N8dExA","generation":1,"creationTimestamp":"2026-12-06T20:22:35.832469Z","labels":{"cloud.googleapis.com/location":"us-central1"},"annotations":{"run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","serving.knative.dev/creator":"oncall@example.com","serving.knative.dev/lastModifier":"oncall@example.com","run.googleapis.com/operation-id":"be4827f0-27b0-48cf-8ef6-f9ced85f1f74","run.googleapis.com/ingress":"all","run.googleapis.com/ingress-status":"all","run.googleapis.com/maxScale":"20","run.googleapis.com/urls":"[\"https://checkout-100000000001.us-central1.run.app\",\"https://checkout-a1b2c3d4e5-uc.a.run.app\"]"}},"apiVersion":"serving.knative.dev/v1","kind":"Service","spec":{"template":{"metadata":{"labels":{"client.knative.dev/nonce":"gsgjjlqp
 
-            ...[truncated 2466 chars]...
+            ...[truncated 2467 chars]...
 
             '
-      - timestamp: '2026-10-18T22:17:15.497442Z'
+      - timestamp: '2026-12-06T20:22:41.729818Z'
         severity: INFO
         log: cloudaudit.googleapis.com/system_event
         resource:
           type: cloud_run_revision
           labels:
-            configuration_name: checkout
-            location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00001-ldp
+            location: us-central1
+            configuration_name: checkout
+            revision_name: checkout-00001-lsk
             service_name: checkout
         audit:
           who: null
           method: /Services.CreateService
           service: run.googleapis.com
-          resource: namespaces/shop-prod-4f2a/revisions/checkout-00001-ldp
-          status: 'Ready condition status changed to True for Revision checkout-00001-ldp with message:
-            Deploying revision succeeded in 10.29s.'
-          response: '{"@type":"type.googleapis.com/google.cloud.run.v1.Revision","apiVersion":"serving.knative.dev/v1","kind":"Revision","metadata":{"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/operation-id":"a2c494ce-12d5-4b4f-b31c-2f70931ab0ee","run.googleapis.com/startup-cpu-boost":"true","serving.knative.dev/creator":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:17:05.199995Z","generation":1,"labels":{"client.knative.dev/nonce":"zjmaujfyop","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"1","serving.knative.dev/route":"checkout","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"01912089-3ad0-496b-8e4c-369cfe0c9a4c"},"name":"checkout-00001-ldp","namespace":"100000000001","ownerReferences":[{"apiVersion":"serving.kna
+          resource: namespaces/shop-prod-4f2a/revisions/checkout-00001-lsk
+          status: 'Ready condition status changed to True for Revision checkout-00001-lsk with message:
+            Deploying revision succeeded in 5.73s.'
+          response: '{"metadata":{"name":"checkout-00001-lsk","namespace":"100000000001","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/revisions/checkout-00001-lsk","uid":"00544dbd-0ab5-44cf-8705-d21d38d18668","resourceVersion":"AAZh/N8HaAA","generation":1,"creationTimestamp":"2026-12-06T20:22:35.989681Z","labels":{"client.knative.dev/nonce":"gsgjjlqpnx","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"1","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"cc9b6029-6980-4706-9ceb-dca1bdf541ba","serving.knative.dev/route":"checkout","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default"},"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","serving.knative.dev/creator":"oncall@example.com","run.googleapis.com/operation-id":"be4827f0-27b0-48cf-8ef6-f9ced85f1f74","run.googleapis.com/startup-cpu-boo
 
-            ...[truncated 3264 chars]...
+            ...[truncated 3288 chars]...
 
             '
-      - timestamp: '2026-10-18T22:17:15.379888Z'
+      - timestamp: '2026-12-06T20:22:41.623885Z'
         severity: INFO
         log: run.googleapis.com/stdout
         resource:
           type: cloud_run_revision
           labels:
-            configuration_name: checkout
             location: us-central1
             project_id: shop-prod-4f2a
-            revision_name: checkout-00001-ldp
             service_name: checkout
+            configuration_name: checkout
+            revision_name: checkout-00001-lsk
         json: '{"message":"checkout listening, inventory timeout 2000 ms","timeout_ms":2000}'
-      - timestamp: '2026-10-18T22:17:08.025081Z'
+      - timestamp: '2026-12-06T20:22:38.906658Z'
+        severity: INFO
+        log: cloudaudit.googleapis.com/system_event
+        resource:
+          type: cloud_run_revision
+          labels:
+            project_id: shop-prod-4f2a
+            service_name: ''
+            configuration_name: checkout
+            location: us-central1
+            revision_name: checkout-00001-lsk
+        audit:
+          who: null
+          method: /Services.CreateService
+          service: run.googleapis.com
+          resource: namespaces/shop-prod-4f2a/revisions/checkout-00001-lsk
+          status: Ready condition status changed to True for Revision checkout-00001-lsk.
+          response: '{"metadata":{"name":"checkout-00001-lsk","namespace":"100000000001","selfLink":"/apis/serving.knative.dev/v1/namespaces/100000000001/revisions/checkout-00001-lsk","uid":"00544dbd-0ab5-44cf-8705-d21d38d18668","resourceVersion":"AAZh/N7cQ1M","generation":1,"creationTimestamp":"2026-12-06T20:22:35.989681Z","labels":{"client.knative.dev/nonce":"gsgjjlqpnx","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"1","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"cc9b6029-6980-4706-9ceb-dca1bdf541ba","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default"},"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","serving.knative.dev/creator":"oncall@example.com","run.googleapis.com/operation-id":"be4827f0-27b0-48cf-8ef6-f9ced85f1f74","run.googleapis.com/startup-cpu-boost":"true"},"ownerReferences":[{"kind":
+
+            ...[truncated 2977 chars]...
+
+            '
+      - timestamp: '2026-12-06T20:22:38.032359Z'
         severity: NOTICE
         log: cloudaudit.googleapis.com/activity
         resource:
           type: cloud_run_revision
           labels:
             configuration_name: ''
-            location: us-central1
-            project_id: shop-prod-4f2a
             revision_name: ''
             service_name: ''
+            project_id: shop-prod-4f2a
+            location: us-central1
         audit:
           who: oncall@example.com
           method: google.cloud.run.v1.Services.SetIamPolicy
           service: run.googleapis.com
           resource: projects/shop-prod-4f2a/locations/us-central1/services/checkout
           status: ok
-          request: '{"@type":"type.googleapis.com/google.iam.v1.SetIamPolicyRequest","policy":{"bindings":[{"members":["allUsers"],"role":"roles/run.invoker"}],"etag":"ACAB"},"resource":"projects/shop-prod-4f2a/locations/us-central1/services/checkout"}'
-      - timestamp: '2026-10-18T22:17:06.827764Z'
-        severity: INFO
-        log: cloudaudit.googleapis.com/system_event
-        resource:
-          type: cloud_run_revision
-          labels:
-            configuration_name: checkout
-            location: us-central1
-            project_id: shop-prod-4f2a
-            revision_name: checkout-00001-ldp
-            service_name: ''
-        audit:
-          who: null
-          method: /Services.CreateService
-          service: run.googleapis.com
-          resource: namespaces/shop-prod-4f2a/revisions/checkout-00001-ldp
-          status: Ready condition status changed to True for Revision checkout-00001-ldp.
-          response: '{"@type":"type.googleapis.com/google.cloud.run.v1.Revision","apiVersion":"serving.knative.dev/v1","kind":"Revision","metadata":{"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/operation-id":"a2c494ce-12d5-4b4f-b31c-2f70931ab0ee","run.googleapis.com/startup-cpu-boost":"true","serving.knative.dev/creator":"oncall@example.com"},"creationTimestamp":"2026-10-18T22:17:05.199995Z","generation":1,"labels":{"client.knative.dev/nonce":"zjmaujfyop","cloud.googleapis.com/location":"us-central1","run.googleapis.com/startupProbeType":"Default","serving.knative.dev/configuration":"checkout","serving.knative.dev/configurationGeneration":"1","serving.knative.dev/service":"checkout","serving.knative.dev/serviceUid":"01912089-3ad0-496b-8e4c-369cfe0c9a4c"},"name":"checkout-00001-ldp","namespace":"100000000001","ownerReferences":[{"apiVersion":"serving.knative.dev/v1","blockOwnerDeletion":true,
-
-            ...[truncated 2952 chars]...
-
-            '
-      - timestamp: '2026-10-18T22:17:04.854822Z'
+          request: '{"@type":"type.googleapis.com/google.iam.v1.SetIamPolicyRequest","resource":"projects/shop-prod-4f2a/locations/us-central1/services/checkout","policy":{"etag":"ACAB","bindings":[{"members":["allUsers"],"role":"roles/run.invoker"}]}}'
+      - timestamp: '2026-12-06T20:22:35.727526Z'
         severity: NOTICE
         log: cloudaudit.googleapis.com/activity
         resource:
           type: cloud_run_revision
           labels:
-            configuration_name: ''
             location: us-central1
-            project_id: shop-prod-4f2a
-            revision_name: ''
             service_name: checkout
+            revision_name: ''
+            project_id: shop-prod-4f2a
+            configuration_name: ''
         audit:
           who: oncall@example.com
           method: google.cloud.run.v1.Services.CreateService
           service: run.googleapis.com
           resource: namespaces/shop-prod-4f2a/services/checkout
           status: ok
-          request: '{"@type":"type.googleapis.com/google.cloud.run.v1.CreateServiceRequest","parent":"namespaces/shop-prod-4f2a","service":{"apiVersion":"serving.knative.dev/v1","kind":"Service","metadata":{"annotations":{"run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0"},"name":"checkout","namespace":"shop-prod-4f2a"},"spec":{"template":{"metadata":{"annotations":{"autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-name":"gcloud","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/startup-cpu-boost":"True"},"labels":{"client.knative.dev/nonce":"zjmaujfyop"}},"spec":{"containers":[{"image":"docker.io/library/python:3.12-slim","name":"","resources":{"limits":{"cpu":"1","memory":"256Mi"}}}]}}},"status":{}}}'
+          request: '{"parent":"namespaces/shop-prod-4f2a","service":{"apiVersion":"serving.knative.dev/v1","kind":"Service","metadata":{"name":"checkout","namespace":"shop-prod-4f2a","annotations":{"run.googleapis.com/client-version":"589.0.0","run.googleapis.com/client-name":"gcloud"}},"spec":{"template":{"spec":{"containers":[{"name":"","resources":{"limits":{"memory":"256Mi"}},"image":"python:3.12-slim"}]},"metadata":{"labels":{"client.knative.dev/nonce":"gsgjjlqpnx"},"annotations":{"run.googleapis.com/client-name":"gcloud","autoscaling.knative.dev/maxScale":"1","run.googleapis.com/client-version":"589.0.0","run.googleapis.com/startup-cpu-boost":"True"}}}},"status":{}},"@type":"type.googleapis.com/google.cloud.run.v1.CreateServiceRequest"}'
       more: false
   gcp_list_metric_descriptors:
   - match: {}
@@ -509,39 +803,79 @@ tools:
       - metric: run.googleapis.com/request_count
         resource: cloud_run_revision
         labels:
-          configuration_name: checkout
-          location: us-central1
           project_id: shop-prod-4f2a
-          revision_name: checkout-00001-ldp
+          location: us-central1
           service_name: checkout
+          configuration_name: checkout
+          revision_name: checkout-00001-lsk
           response_code: '200'
           response_code_class: 2xx
           route: ''
         points:
-        - - '2026-10-18T22:19:27Z'
-          - 37
-        - - '2026-10-18T22:24:27Z'
-          - 83
-        - - '2026-10-18T22:29:27Z'
+        - - '2026-12-06T20:23:42Z'
           - 0
-        - - '2026-10-18T22:34:27Z'
+        - - '2026-12-06T20:24:42Z'
+          - 21
+        - - '2026-12-06T20:25:42Z'
+          - 23
+        - - '2026-12-06T20:26:42Z'
+          - 23
+        - - '2026-12-06T20:27:42Z'
+          - 24
+        - - '2026-12-06T20:28:42Z'
+          - 23
+        - - '2026-12-06T20:29:42Z'
+          - 7
+        - - '2026-12-06T20:30:42Z'
+          - 0
+        - - '2026-12-06T20:31:42Z'
+          - 0
+        - - '2026-12-06T20:32:42Z'
+          - 0
+        - - '2026-12-06T20:33:42Z'
+          - 0
+        - - '2026-12-06T20:34:42Z'
+          - 0
+        - - '2026-12-06T20:35:42Z'
           - 0
       - metric: run.googleapis.com/request_count
         resource: cloud_run_revision
         labels:
           configuration_name: checkout
+          service_name: checkout
           location: us-central1
           project_id: shop-prod-4f2a
-          revision_name: checkout-00002-nt5
-          service_name: checkout
+          revision_name: checkout-00002-kz8
           response_code: '503'
           response_code_class: 5xx
           route: ''
         points:
-        - - '2026-10-18T22:29:27Z'
-          - 113
-        - - '2026-10-18T22:34:27Z'
-          - 100
+        - - '2026-12-06T20:29:42Z'
+          - 8
+        - - '2026-12-06T20:30:42Z'
+          - 22
+        - - '2026-12-06T20:31:42Z'
+          - 22
+        - - '2026-12-06T20:32:42Z'
+          - 23
+        - - '2026-12-06T20:33:42Z'
+          - 22
+        - - '2026-12-06T20:34:42Z'
+          - 23
+        - - '2026-12-06T20:35:42Z'
+          - 22
+        - - '2026-12-06T20:36:42Z'
+          - 22
+        - - '2026-12-06T20:37:42Z'
+          - 23
+        - - '2026-12-06T20:38:42Z'
+          - 22
+        - - '2026-12-06T20:39:42Z'
+          - 23
+        - - '2026-12-06T20:40:42Z'
+          - 9
+        - - '2026-12-06T20:41:42Z'
+          - 0
       unit: '1'
       more: 0
   gcp_query_range:
@@ -550,24 +884,81 @@ tools:
       series:
       - labels:
           response_code_class: 2xx
-          revision_name: checkout-00001-ldp
+          revision_name: checkout-00001-lsk
         points:
-        - - '2026-10-18T22:19:27Z'
-          - '47.79977999633327'
-        - - '2026-10-18T22:24:27Z'
-          - '72.20022000366673'
-        - - '2026-10-18T22:29:27Z'
+        - - '2026-12-06T20:22:42Z'
           - '0'
-        - - '2026-10-18T22:34:27Z'
+        - - '2026-12-06T20:23:42Z'
+          - '14.69989499824997'
+        - - '2026-12-06T20:24:42Z'
+          - '37.0998849980833'
+        - - '2026-12-06T20:25:42Z'
+          - '60.0998849980833'
+        - - '2026-12-06T20:26:42Z'
+          - '83.79987999799997'
+        - - '2026-12-06T20:27:42Z'
+          - '107.0998849980833'
+        - - '2026-12-06T20:28:42Z'
+          - '104.2000700011667'
+        - - '2026-12-06T20:29:42Z'
+          - '83.9001150019167'
+        - - '2026-12-06T20:30:42Z'
+          - '60.9001150019167'
+        - - '2026-12-06T20:31:42Z'
+          - '37.200120002000034'
+        - - '2026-12-06T20:32:42Z'
+          - '13.9001150019167'
+        - - '2026-12-06T20:33:42Z'
+          - '2.1000350005833432'
+        - - '2026-12-06T20:34:42Z'
+          - '0'
+        - - '2026-12-06T20:35:42Z'
+          - '0'
+        - - '2026-12-06T20:36:42Z'
+          - '0'
+        - - '2026-12-06T20:37:42Z'
+          - '0'
+        - - '2026-12-06T20:38:42Z'
+          - '0'
+        - - '2026-12-06T20:39:42Z'
           - '0'
       - labels:
           response_code_class: 5xx
-          revision_name: checkout-00002-nt5
+          revision_name: checkout-00002-kz8
         points:
-        - - '2026-10-18T22:24:27Z'
-          - '7.199853330888848'
-        - - '2026-10-18T22:29:27Z'
-          - '117.04991749862498'
-        - - '2026-10-18T22:34:27Z'
-          - '124'
+        - - '2026-12-06T20:28:42Z'
+          - '5.599959999333322'
+        - - '2026-12-06T20:29:42Z'
+          - '23.399889998166636'
+        - - '2026-12-06T20:30:42Z'
+          - '45.399889998166636'
+        - - '2026-12-06T20:31:42Z'
+          - '68.0998849980833'
+        - - '2026-12-06T20:32:42Z'
+          - '90.39988999816663'
+        - - '2026-12-06T20:33:42Z'
+          - '107.49992499874998'
+        - - '2026-12-06T20:34:42Z'
+          - '112'
+        - - '2026-12-06T20:35:42Z'
+          - '112'
+        - - '2026-12-06T20:36:42Z'
+          - '112'
+        - - '2026-12-06T20:37:42Z'
+          - '112'
+        - - '2026-12-06T20:38:42Z'
+          - '112'
+        - - '2026-12-06T20:39:42Z'
+          - '102.90006500108335'
+        - - '2026-12-06T20:40:42Z'
+          - '83.60011000183337'
+        - - '2026-12-06T20:41:42Z'
+          - '77'
+        - - '2026-12-06T20:42:42Z'
+          - '77'
       more: 0
+  gcp_list_traces:
+  - match: {}
+    result:
+      traces: []
+      more: false

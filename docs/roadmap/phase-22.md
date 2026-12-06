@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 5 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3's live recording and eval are owed.
+**Status:** grilled 2026-12-06. 5 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live (2026-12-06); its eval is owed, and Cloud Trace gave no traces.
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -14,7 +14,7 @@
 | [22.1a](#221a-the-tool-surface-files) | Each Builtin's Tool surface as a committed file, and the test that compares it with the code | ✅ done |
 | [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
 | [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built |
-| [22.3](#223-google-cloud) | Google Cloud as a Builtin; Google's remote MCP servers are no longer called | ✅ built; live recording and eval owed |
+| [22.3](#223-google-cloud) | Google Cloud as a Builtin; Google's remote MCP servers are no longer called | ✅ built, recorded live; eval owed |
 | [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
 | [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
 
@@ -296,7 +296,7 @@ Said in the grill as built without asking:
 - The Hub's list has every tool as a read, and each claims read-only: none needs approval.
 - **The vendor is gone:** its registry entry, its schema snapshot (17 tools), and its drift check in hub-smoke and `make snapshots`. No remote Vendor server is left in the registry.
 - `evals/record_gcp.py` rewritten for the Builtin: it writes both Scenarios, with traces.
-- Both Scenarios hold the Builtin's answers (see **Known limits** for how).
+- Both Scenarios recorded again through the Builtin, live, from a sandbox project.
 - `tests/fixtures/surface/gcp.json`: its Tool surface.
 - `docs/contracts.md`: [Google Cloud](../contracts.md#google-cloud), with the service account, limits, errors and how to move a vendor block over.
 
@@ -306,15 +306,21 @@ Said in the grill as built without asking:
 - Every request's method, path and parameters against Google's API discovery documents (Logging v2, Monitoring v3 and v1, Cloud Trace v1).
 - The answers recorded from the sandbox on 2026-10-18 are in those APIs' own shapes. Passed through the Builtin, the log answer is 21,567 characters, down from 52,453.
 
-**Not checked yet:** a live read. See [Live checks and owed items](#live-checks-and-owed-items).
+**Checked live (2026-12-06), in a sandbox project:** a Cloud Run service `checkout` with a good revision (120 requests, all 200) and one with a 1 ms timeout (240 requests, all 503), read through the Builtin with a service account holding the three roles.
+- **Six of the seven tools answered** as written: log names, log entries, metric descriptors, time series, PromQL and the trace list.
+- **The three roles are enough.** No MCP Tool User.
+- **The log answer is 30,148 characters for 42 entries.** Who deployed first shows at character 15,788, past the output cap of 8,000: `gcp-who-deployed` needs `read_more` again.
+- **Cloud Trace returned no traces** (see **Known limits**).
+- Billing was linked for about 25 minutes and unlinked again. The service, the service account and its key were deleted. Cloud Run's free tier should cover it; the cost was not measured.
+- The recording holds only the fakes: the project, its number, the deployer, the service account and the service's hosts were mapped, and each file was read before it was committed.
 
 **Known limits:**
-- **The two Scenarios' recordings are derived, not live.** They are the sandbox answers of 2026-10-18 passed through the Builtin's own code, with five tools and no trace. The live recording (decision 4) replaces them.
-- **`gcp-who-deployed` does not need `read_more` until then.** With ten errors before them, the trimmed audit entries start inside the output cap (the deployer at about character 5,900 of 8,000). The recorder asks for thirty errors, so a live recording puts them past it again. No other Scenario needs `read_more`; its unit tests still cover it.
-- **Evals owed.** The tools' schemas, answers and guide changed, so both Scenarios must be evaluated. They run on the live recording.
+- **No trace has been read from a real project.** In the live check `list_traces` returned none over 40 minutes, and `get_trace` found no trace for an id a request log named, though Cloud Run marked those requests as sampled. The cause is not established. Google documents two that fit: spans written through the Telemetry API can't be read through the Cloud Trace API, and a project's trace storage may not be initialized. The Scenarios hold that empty answer, and leave `get_trace` out.
+- **`gcp-who-deployed` depends on thirty errors coming before the audit entries.** With the ten the first, derived copy had (the October answers passed through the Builtin), the trimmed audit entries started inside the output cap and `read_more` was not needed.
+- **Evals owed.** The tools' schemas, answers and guide changed, so both Scenarios must be evaluated.
 - **An audit entry shows the first 1,000 characters of what was sent.** In the recorded deploy, the changed setting (`UPSTREAM_TIMEOUT_MS`) is about 1,450 characters into a system event's body, so it is not shown. The entry still says who deployed, what and when; the service's own logs show the timeout.
 - **One project per Contract.**
-- **Traces have never been read from a real project.** Their tests use the shapes Cloud Trace documents.
+- **The trace tools' tests use the shapes Cloud Trace documents**, not recorded ones.
 - **A Contract with a `vendor: gcp` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-gcp-vendor) has the table.
 - **The registry still holds its remote-vendor code** (urls, login, `Reasons`), now unused. It goes with the registry in 22.5.
 
@@ -344,5 +350,5 @@ Said in the grill as built without asking:
 
 - Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
 - Grafana (22.2): done. The two Scenarios were recorded again from the demo's LGTM image, and their eval passed (2026-12-06).
-- Google Cloud (22.3): both Scenarios recorded live from a fresh sandbox project with `evals/record_gcp.py`, traces included, then their eval. Both need a cost estimate and the owner's yes first. Until then the Scenarios hold the October answers passed through the Builtin.
+- Google Cloud (22.3): recorded live (2026-12-06). Owed: the eval of both Scenarios (a cost estimate and the owner's yes first), and why Cloud Trace returned no traces, then a recording with traces.
 - Azure (22.4): its Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).

@@ -1512,7 +1512,8 @@ Before slice 22.3 Google Cloud was a vendor block (`vendor: gcp` with `env` and 
 - **PromQL is asked at location `global`.**
 - **Only v1 spans' labels mark a failed span:** `/error/message`, `/error/name`, or an HTTP status label of 500 and over.
 - **A distribution point is its count and mean.** Use `align: p50`, `p95` or `p99` for a percentile.
-- **Not checked live yet.** The requests follow Google's API discovery documents, and the answers' shapes are the ones a sandbox project gave in October 2026 through Google's servers. Traces have not been read from a real project. See [Phase 22](roadmap/phase-22.md).
+- **Checked live on one sandbox project, with Cloud Run** (2026-12-06): logs, metrics and PromQL.
+- **Traces have not been read from a real project.** In that check Cloud Trace's API returned none, though Cloud Run marked requests as sampled. The cause is not established. See [Phase 22](roadmap/phase-22.md#223-google-cloud).
 - A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
 
 ## Vendor integrations

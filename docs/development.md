@@ -208,7 +208,7 @@ Model `anthropic/claude-haiku-5.5`, one run ([run 1](../evals/results/2026-10-18
 
 `gcp-cloudrun-bad-timeout` runs on a Contract with Google Cloud only. It was recorded from a sandbox project through the Hub image, with the read-only service account and token.
 
-Since slice 22.3 Google Cloud is a Builtin, and [`evals/record_gcp.py`](../evals/record_gcp.py) records through it. Until its live recording, the Scenario holds these same answers passed through the Builtin ([Phase 22](roadmap/phase-22.md#223-google-cloud)). The result below is from the vendor's tools.
+Since slice 22.3 Google Cloud is a Builtin, and [`evals/record_gcp.py`](../evals/record_gcp.py) records through it. The Scenario was recorded again through it ([Google Cloud as a Builtin](#google-cloud-as-a-builtin-2026-12-06)). The result below is from the vendor's tools.
 
 - The Cloud Run service `checkout` served traffic until a new revision set its inventory timeout to 1 ms. From then on it answered 503.
 - The logs show the new revision starting with that timeout and failing every lookup.
@@ -649,29 +649,29 @@ What the model sees differently:
 - **No project in any call.** The Hub writes the Contract's project into every request.
 - **Arguments:** `filter` or `query`, and `minutes`. No RFC 3339 times, no page size, no aggregation object.
 - **A log entry is trimmed.** An audit entry is who did what to which resource, the result and the first 1,000 characters of what was sent.
-- **The log answer is 21,567 characters**, down from 52,453 for the same 22 entries.
+- **The log answer is smaller.** The October answers, passed through the Builtin, are 21,567 characters, down from 52,453 for the same 22 entries.
 - **Series** come as labels and points, oldest first.
 - **Two trace tools:** a list, and one trace as a summary.
 
-How the two Scenarios stand:
+How the two Scenarios were recorded (2026-12-06):
 
-- They hold the sandbox answers of 2026-10-18, passed through the Builtin's code on 2026-12-06. Those answers are in the REST APIs' own shapes, so nothing was invented.
-- They have five tools. No trace was recorded in October.
-- **`gcp-who-deployed` no longer needs `read_more` in this copy:** the trimmed audit entries start inside the output cap.
-- A live recording from a fresh sandbox project replaces them, with thirty errors before the audit entries and with traces. It needs the owner's yes on its cost.
+- Live, from a sandbox project: the Cloud Run service `checkout`, 120 requests on a good revision, then 240 on one with a 1 ms timeout.
+- Through a service account with the three roles [contracts.md](contracts.md#google-cloud) asks for, and the Hub's real path (`build_mcp`).
+- The log answer holds 42 entries in 30,148 characters: the thirty newest errors, the startup lines and Cloud Run's audit entries.
+- **`gcp-who-deployed` needs `read_more`:** who deployed first shows at character 15,788, past the output cap of 8,000.
+- **No trace:** Cloud Trace's API returned none, so the Scenarios hold an empty `list_traces` answer and leave `get_trace` out. Why is not established ([Phase 22](roadmap/phase-22.md#223-google-cloud)).
 
-To record them live:
+To record them again:
 
 ```bash
 GOOGLE_SERVICE_ACCOUNT_KEY="$(cat key.json)" SQUERO_SCRUB='{"<deployer email>": "oncall@example.com"}' \
   uv run python evals/record_gcp.py <project id> <project number>
 ```
 
-- The service account has the three roles [contracts.md](contracts.md#google-cloud) asks for.
 - The recorder maps the project's id and number and the key's own email to fixed fakes. It writes nothing if a real value survives.
 - **The replay gap stays:** each tool keeps one recorded result whatever its filter or query. A trace is matched on its id.
 
-**Eval: owed.** Both Scenarios run on the live recording, after a cost estimate and the owner's yes.
+**Eval: owed.** Both Scenarios, after a cost estimate and the owner's yes.
 
 ## What a triage looks like
 
