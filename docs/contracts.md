@@ -1099,6 +1099,8 @@ They appear under the heading *Teachings from the Operator*. They override the a
 
 Besides the builtins, a Contract can turn on a vendor MCP server that the Hub knows.
 
+**Being replaced.** [Phase 22](roadmap/phase-22.md) turns each vendor below into a Builtin with a typed block of its own ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)). Until a vendor's slice ships, its block here still works. No new vendor is added to the registry.
+
 ### Config
 
 ```yaml
