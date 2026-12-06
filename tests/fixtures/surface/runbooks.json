@@ -1,0 +1,50 @@
+[
+  {
+    "name": "runbooks_read_runbook",
+    "description": "Full text of a runbook by name (from search_runbooks).",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "runbooks_runbook_for_alert",
+    "description": "Every runbook mapped to an alert name (one alert can map to several,\ne.g. a crash loop caused by OOM). Check this first, then pick the one\nthat matches what you find.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alertname": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "alertname"
+      ]
+    }
+  },
+  {
+    "name": "runbooks_search_runbooks",
+    "description": "Find runbooks by keywords (e.g. \"oom memory\"). Returns names and titles.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keywords": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "keywords"
+      ]
+    }
+  }
+]

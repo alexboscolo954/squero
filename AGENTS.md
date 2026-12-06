@@ -58,6 +58,7 @@ uv run ruff format src tests                      # fix formatting
 | `make hub-smoke` | The Hub's compose stack: health, public boundary, backups | CI (Docker) |
 | `make console-check` | The React console: `npm ci`, regenerate API types, typecheck, lint, test, build (in a Node container) | CI |
 | `make console-types` | Regenerate `console/openapi.json` and `console/src/api-types.ts` from the Hub's OpenAPI | after any API change |
+| `make surface` | Regenerate each Builtin's Tool surface file (`tests/fixtures/surface/*.json`) from the code | after any change to a Builtin's tools; then the evals (section 6, step 5) |
 | `make snapshots` | Regenerate vendor tool-schema snapshots from the pinned binaries in the image | rare |
 | `make cluster demo lab` | The kind demo and the persistent optimizer lab (Prometheus + load generators) | local |
 
@@ -109,6 +110,7 @@ src/squero/
   webhooks.py      Outbound webhooks (19.3): what a Contract's Operator channel gets, as
                    signed JSON events to one URL; in order, retried, never blocking the Hub.
   evals.py         Scenario replay and scoring.
+  surface.py       Each Builtin's Tool surface, read from the code for its committed file (22.1a).
   cli.py           The `squero` command.
   servers/         One MCP server per integration: kubernetes, prometheus, runbooks, jira,
                    servicenow, aws, incidents, sizing, and vendors.py (the registry of vendor
@@ -187,7 +189,9 @@ by phase and number (for example 10.5b). A slice that changes behaviour follows
    Contracts, proving A's data never reaches B.
 5. **Rerun the real evals** when anything the model sees changes: the prompt, tool names,
    descriptions or schemas, or the Report schema. Commit the results under `evals/results/`.
-   No Scenario may regress.
+   No Scenario may regress. A Builtin's Tool surface is a committed file
+   (`tests/fixtures/surface/`): when its test fails, a tool's name, description or schema
+   changed, so run `make surface`, commit the files and rerun the evals.
 6. **Keep `make lint` and the full suite green**, and `make console-check` when the API or
    console changed (commit the regenerated `console/openapi.json` and `api-types.ts`).
 7. **Update the docs**: the page in `docs/` the feature belongs to (Contract fields in
@@ -272,7 +276,8 @@ Docs are for humans first. Every Markdown file follows these rules:
   checks cost money. Give an estimate, wait for a yes, and keep tests on a cheap model
   (`SQUERO_MODEL` overrides the default).
 - **Generated files are not hand-edited**: `uv.lock`, `console/openapi.json`,
-  `console/src/api-types.ts`, `src/squero/servers/snapshots/*.json`, and recorded runs in
+  `console/src/api-types.ts`, `src/squero/servers/snapshots/*.json`,
+  `tests/fixtures/surface/*.json` (`make surface`), and recorded runs in
   `evals/results/`.
 
 ## 9. Evals
@@ -311,7 +316,8 @@ typed tools annotated read-only, `ACCESS`, a `GUIDE`, and a probe in `agent.prob
 writes every request; the host is fixed or the Contract's own `https://` URL; a redirect is
 never followed. Tests use `httpx.MockTransport`, assert the exact request and the error text
 without the secret, and prove with two Contracts that each credential goes only to its own
-host. Add a recorded Scenario if the agent will use it.
+host. Run `make surface` and commit the new Builtin's Tool surface file. Add a recorded
+Scenario if the agent will use it.
 
 ## 11. Git and releases
 

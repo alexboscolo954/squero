@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 1 of 6 slices done (22.0, 2026-12-06).
+**Status:** grilled 2026-12-06. 2 of 7 slices done (22.0 and 22.1a, 2026-12-06).
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -11,7 +11,8 @@
 | Slice | What | Status |
 |---|---|---|
 | [22.0](#220-the-decision) | The decision: ADR 0007, the terms, this page | ✅ done |
-| [22.1](#221-datadog) | Datadog as a Builtin, in place of 19.6b | Not built: next |
+| [22.1a](#221a-the-tool-surface-files) | Each Builtin's Tool surface as a committed file, and the test that compares it with the code | ✅ done |
+| [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | Not built: next |
 | [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | Not built |
 | [22.3](#223-google-cloud) | Google Cloud as a Builtin | Not built |
 | [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
@@ -80,22 +81,73 @@ One round, ten decisions, all answers the recommended ones.
 
 ## 22.1 Datadog
 
+Two slices. 22.1a gives every Builtin that exists its Tool surface file, so Datadog's tools arrive with theirs. 22.1b is the Datadog Builtin.
+
+**Decided (second grill, 2026-12-06):** seven decisions, all answers the recommended ones. The first is the split itself; the other six are under [22.1b](#221b-the-datadog-builtin).
+
+### 22.1a The Tool surface files
+
+**What:** one committed file per Builtin with what the model sees of its tools, and a test that compares each file with the code.
+
+**Decided:**
+- **Its own slice, before Datadog** (grill). It covers the eight Builtins that exist.
+- **A file holds each tool's name as mounted, its description and its input schema.** That is what a model is bound to. Annotations and the output schema stay out: the model doesn't see them.
+- **Read the way the agent gets its tools:** through the Hub's list, so a hidden tool is not in a file.
+- **One fixed Contract:** the replay's, with every Builtin and actions on. It is the widest surface, and a schema names the Contract's clusters and namespaces.
+- **A schema's arguments keep the code's order.** The model sees that order too.
+
+**Built (2026-12-06):**
+- `squero.surface`: `build()` reads every Builtin's tools, `write()` files them, `stale()` names the Builtins whose file differs.
+- `make surface` writes `tests/fixtures/surface/<builtin>.json`. Eight files, 28 tools.
+- The test's failure says what to do: run `make surface`, commit the result, rerun the evals.
+- `AGENTS.md`: the files are generated, and a changed file is the sign of step 5 (the evals).
+
+**Tests:** 23 in `tests/test_surface.py`; 12 mutations, all caught. No eval rerun: no tool, description or schema changed.
+
+**Known limits:**
+- **The guides are not in the files.** A Builtin's guide is prompt text the model sees too; a change to one still means an eval rerun, and nothing fails to say so.
+- **One Contract's shape only.** Prometheus without clusters and Kubernetes without actions offer other tools; their tests cover those, the files don't.
+- **Vendor servers have no file.** Their schema snapshots do that job until 22.5 deletes them.
+- **A tool is filed by its name's prefix.** Two Builtins named so that one starts the other's would need a better rule; none is.
+
+### 22.1b The Datadog Builtin
+
 **What:** a `datadog` Builtin over Datadog's API at the Contract's site. Triage only.
 
-**Decided (grill, 2026-12-06):**
+**Decided (first grill, 2026-12-06):**
 - **Carried over from 19.6b:** the site is one of Datadog's seven. Sizings never come from Datadog's metrics. No tool that writes, runs code, reads end users' sessions (RUM) or reads notebooks.
 - **The host** is `api.<site>`. The token goes there only.
 - **The login** is one access token, a service account's or a personal one, as `Authorization: Bearer`. Datadog's docs say such a token needs no API key.
 - **The token's scopes are the hard limit:** each product's read scope and nothing else.
 - **Eight tools to start:** monitors, log search, log aggregation, metric query, metric search, span search, span aggregation, events.
   - Incidents, hosts and dashboards come when a Scenario shows a gap.
-- **The Tool surface file and its test start here**, for every Builtin.
+
+**Decided (second grill, 2026-12-06):**
+
+| # | Decision | Why |
+|---|---|---|
+| 2 | The tools get the Hub's own names: `datadog_search_monitors`, `datadog_search_logs`, `datadog_aggregate_logs`, `datadog_query_metrics`, `datadog_search_metrics`, `datadog_search_spans`, `datadog_aggregate_spans`, `datadog_search_events` | Nothing committed uses the names of Datadog's MCP server. These say the system and the verb |
+| 3 | The model writes Datadog's query strings; the Hub writes the rest of the request. No extra scope per Contract | A query language can't be narrowed safely by the Hub. The token's organization and scopes are the boundary |
+| 4 | On a rate limit (429) the tool doesn't retry. It fails and says how many seconds until the limit resets | A retry holds the Investigation and spends the same limit. The agent can go on with other Evidence |
+| 5 | Health is one monitors search. A Contract's `tools:` list must keep `search_monitors`, or the Contract is refused at load | The cheapest read every Datadog organization answers |
+| 6 | No links to Datadog in a Report yet | A link is built from an answer's fields; real answers come first |
+| 7 | The owner starts the trial once 22.1b is green on Datadog's documented shapes | The trial's 14 days then go to fixtures, the live read and the Scenario |
+
+**To be built without asking** (said in the grill):
+- **How far back:** `minutes`, capped at 7 days, as `aws`.
+- **Caps:** 50 rows by default and 100 at most; a log message cut at 1,000 characters; 20 metric series.
+- **Aggregation:** a count, or one percentile or average of one measure, grouped by at most two facets.
+- **An error** is its status and Datadog's message on one line, cut at 200 characters.
+- **Seven sites, none of them the government one.**
+- **The guide advises a service account's token.**
+- **The Contract block:** `name: datadog`, `site`, `token_secret`, and the optional `tools`.
 
 **What the owner's 14-day trial is for:** fixtures recorded from real answers, one live read, the recorded Scenario and its eval (a cost estimate and the owner's yes first). The code and its unit tests don't wait for it.
 
 **Known before building:**
 - The uncommitted 19.6b work is kept as a patch outside the repo, as a reference. Nothing of it is committed.
-- Not checked yet: the names of the scopes each tool needs, Datadog's rate limits, and whether a trial may create an access token.
+- Read from Datadog's docs, to confirm against a real organization: a search of logs, spans or events is a `POST`; monitors and the metric query are a `GET`; a rate-limited answer carries the seconds until reset.
+- Not checked yet: the endpoint and scope of the metric search, and whether a trial may create an access token.
 
 ## 22.2 Grafana
 
