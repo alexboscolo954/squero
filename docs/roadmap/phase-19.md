@@ -1,8 +1,8 @@
 # Phase 19: Integrations breadth
 
-**In short:** Phase 19 adds the alert sources, paging tools and outbound channels that clients use. It starts with managed Prometheus logins, so the optimizer works for clients on managed clouds. Every slice is built except 19.6b, Datadog's entry, which waits for the owner's trial. New Relic is Deferred.
+**In short:** Phase 19 adds the alert sources, paging tools and outbound channels that clients use. It starts with managed Prometheus logins, so the optimizer works for clients on managed clouds. Nine slices are built. The tenth, 19.6b (Datadog through its MCP server), was superseded on 2026-12-06 by [22.1](phase-22.md#221-datadog), Datadog as a Builtin. New Relic is Deferred.
 
-**Status:** grilled 2026-11-21. 9 of 10 slices built (19.1a, 2026-11-21; 19.1b, 19.1c and 19.2, 2026-11-22; 19.3, 19.4, 19.5a, 19.5b and 19.6a, 2026-11-23).
+**Status:** grilled 2026-11-21. 9 slices built (19.1a, 2026-11-21; 19.1b, 19.1c and 19.2, 2026-11-22; 19.3, 19.4, 19.5a, 19.5b and 19.6a, 2026-11-23), with live checks owed. 19.6b superseded by 22.1 (2026-12-06).
 
 **Goal:** integrations only, through the Phase 4 framework: managed Prometheus logins, PagerDuty, outbound webhooks, Microsoft Teams and Google Chat, ServiceNow, and Datadog. New Relic was in the goal until 19.6's grill moved it to Deferred.
 
@@ -19,7 +19,7 @@
 | [19.5a](#195a-past-incidents-as-evidence) | ServiceNow: past incidents as Evidence | ✅ built, live check, Scenario and eval owed |
 | [19.5b](#195b-the-create-servicenow-incident-button) | ServiceNow: the Create ServiceNow incident button | ✅ built, live check owed |
 | [19.6a](#196a-a-remote-vendor-behind-a-login) | A remote vendor behind a login | ✅ built |
-| 19.6b | Datadog | Not built: waits for the owner's 14-day trial |
+| 19.6b | Datadog | Superseded by [22.1](phase-22.md#221-datadog) (2026-12-06) |
 
 ## Decisions (grill, 2026-11-21)
 
@@ -338,6 +338,8 @@ Two rounds, all answers the recommended ones.
 
 **What:** triage only, through Datadog's official MCP server, as a remote vendor in the registry. New Relic is Deferred.
 
+**Superseded (2026-12-06):** [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md) ends Vendor servers. Datadog is built as a Builtin in [22.1](phase-22.md#221-datadog), and 19.6b is never committed. What 19.6's grill decided about Datadog's site, triage only and no write tools carries over; its login, toolset and snapshot decisions don't.
+
 **Decided:**
 - Sizings from their metrics would be a second metrics engine beside PromQL (`usage.py` is PromQL). That is Deferred until a client without Prometheus appears.
 
@@ -370,7 +372,7 @@ Two rounds, all answers the recommended ones.
   - Nothing else of that environment is passed on.
   - A snapshot that holds one of the vendor's secrets is refused.
   - A missing variable or a site of another form is one line and exit code 1, before any call.
-- No vendor uses it yet: Datadog's entry is 19.6b.
+- No vendor uses it, and none will: Datadog became a Builtin (22.1), and 22.5 deletes this path with the registry.
 
 **Tests:** 30 in `test_vendor_login.py`: the registry's rules for a url, 6 sites of another form, the Contract's rules, the header on the wire and a refused login that never shows the token, a redirect to another host that is not followed, the snapshot's variables, a snapshot holding its token, the command. Isolation: two Contracts each reach their own site with their own token. 32 mutations, all caught. No eval rerun: nothing the model sees changed. No API change for the console.
 
@@ -385,4 +387,4 @@ Two rounds, all answers the recommended ones.
 - Grafana Cloud with `basic` auth (19.1a): owed, needs the owner's free account.
 - Teams and Google Chat (19.4): owed, needs a Microsoft 365 or Google Workspace account.
 - ServiceNow (19.5a and 19.5b): owed, needs the owner's free Personal Developer Instance. Then the recorded Scenario and its eval (a cost estimate and the owner's yes first).
-- Datadog (19.6b): the snapshot, the build, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial. Whether a trial may use the MCP server is not said in Datadog's docs.
+- Datadog: moved to [22.1](phase-22.md#live-checks-and-owed-items).

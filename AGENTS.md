@@ -34,7 +34,7 @@ Read next, in this order when you need depth:
 | [`docs/safety.md`](docs/safety.md) | The full safety model. |
 | [`docs/development.md`](docs/development.md) | Testing, evals and their results, MCP servers on their own, design notes. |
 | [`docs/roadmap.md`](docs/roadmap.md) | Where the project is, what is next ("## Next"), live checks owed, one row per phase, "How every slice ships", Deferred. Each phase has its own page in [`docs/roadmap/`](docs/roadmap) (`phase-NN.md`, `audit.md`), plus `decisions.md` and `releases.md`. The source of truth for project state. |
-| [`docs/adr/`](docs/adr) | Six decisions that are hard to reverse (0001 Category is a root-cause class, 0002 Hub and Relay with the Hub's own read/write list, 0003 Contract data in private git, 0004 standing approval for Sizings, 0005 Reflexes may raise limits, Sizings never do, 0006 Placement is a preference, never a requirement, and never moves a running pod, with one requirement for spot: an On-demand minimum is kept off spot nodes). |
+| [`docs/adr/`](docs/adr) | Seven decisions that are hard to reverse (0001 Category is a root-cause class, 0002 Hub and Relay with the Hub's own read/write list, 0003 Contract data in private git, 0004 standing approval for Sizings, 0005 Reflexes may raise limits, Sizings never do, 0006 Placement is a preference, never a requirement, and never moves a running pod, with one requirement for spot: an On-demand minimum is kept off spot nodes, 0007 every Integration is the Hub's own code calling the vendor's API, no vendor MCP server). |
 
 ## 2. Setup and commands
 
@@ -112,7 +112,8 @@ src/squero/
   cli.py           The `squero` command.
   servers/         One MCP server per integration: kubernetes, prometheus, runbooks, jira,
                    servicenow, aws, incidents, sizing, and vendors.py (the registry of vendor
-                   servers, with snapshots/ of their tool schemas).
+                   servers, with snapshots/ of their tool schemas; Phase 22 replaces each
+                   with a Builtin and then deletes it, ADR 0007).
 tests/             pytest. conftest.py has make_contract(); fake_prometheus.py; fixtures/.
 evals/             scenarios/ (recorded tool outputs), results/ (committed runs), record_*.py.
 deploy/            base/ (kustomize), actions/ and gitops/ (RBAC overlays), hub/ (compose stack).
@@ -161,7 +162,8 @@ examples/          Example inputs.
 ## 5. Vocabulary
 
 Use the terms in `CONTEXT.md` exactly and do not invent synonyms: Contract, Operator,
-Integration, Hub, Alert, Alert group, Investigation, Triage, Question, Check, Report,
+Integration, Builtin, Vendor server, Tool surface, Hub, Alert, Alert group, Investigation,
+Triage, Question, Check, Report,
 Evidence, Runbook, Category, Recommendation, Proposed action, Approval decision, Executed
 action, Teaching, Workload, Sizing, Sizing policy, Waste, Idle GPU, Unrequested GPU, Stale notice, Outbound webhook, Automation, Actuator, Actuation, Revert, Reflex, Step-up, Startup boost, Burst, OOM kill, Need, Floor, Weekly profile, Backtest, Room, Blocker, Node that could go, Placement, Pinned node, Spot node, Spot ratio, On-demand minimum, Protocol, Fleet,
 List price, Bill, Savings, Scenario, Expectation. A *Sizing* is machine output for a
@@ -301,11 +303,15 @@ and failures, `report` compares with the estimate). Tests use `httpx.MockTranspo
 the exact request body, parsing, the failure text and that the secret is never sent in the
 wrong place or stored.
 
-**Add a vendor integration.** Add a `Spec` to `servers/vendors.py` (command in the Hub's
-code, allowed environment variables, which are secrets), a snapshot of its tool schemas
-(`make snapshots`), and a recorded Scenario if the agent will use it. A remote vendor
-has `urls` and an `auth` instead of a command; behind a login it sets `login`, and its
-snapshot is taken with its own variables (`docs/contracts.md`, Schema snapshots).
+**Add an integration.** A Builtin, never a vendor's MCP server (ADR 0007): the registry in
+`servers/vendors.py` takes no new vendor, and Phase 22 deletes it. Follow `servers/aws.py`
+and `servers/servicenow.py`: a typed `Strict` block in `contracts.py`, a `build_server` that
+keeps the credential in its closure and calls the vendor's API with `httpx` (no SDK), fixed
+typed tools annotated read-only, `ACCESS`, a `GUIDE`, and a probe in `agent.probes`. The Hub
+writes every request; the host is fixed or the Contract's own `https://` URL; a redirect is
+never followed. Tests use `httpx.MockTransport`, assert the exact request and the error text
+without the secret, and prove with two Contracts that each credential goes only to its own
+host. Add a recorded Scenario if the agent will use it.
 
 ## 11. Git and releases
 
