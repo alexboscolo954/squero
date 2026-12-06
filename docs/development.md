@@ -24,6 +24,7 @@ The project has four test layers. Each proves something different.
 - **A rejected proposed action never reaches the Kubernetes API.**
 - Webhook auth, dedup, approval over HTTP.
 - Contract config: every validation rule, SOPS secrets that never print, and one Contract's key never decrypting another's.
+- Each Builtin's Tool surface is the committed one (see [The Tool surface files](development.md#the-tool-surface-files)).
 
 ### Integration (kind, CI)
 
@@ -51,6 +52,21 @@ The project has four test layers. Each proves something different.
 **Where:** `uv run squero eval`.
 
 **What it proves:** triage and Answer quality on scenarios recorded from the kind demo, replayed through the real MCP tool definitions. See [Evals](development.md#evals).
+
+### The Tool surface files
+
+`tests/fixtures/surface/<builtin>.json` holds what the model sees of a Builtin's tools: each one's name, description and input schema.
+
+```bash
+make surface      # write the files again, from the code
+```
+
+- A test compares each file with the code. It fails when a tool is added, removed or renamed, or when a description or a schema changes.
+- When it fails on purpose: run `make surface`, commit the files with the change, and rerun the evals.
+  - *Why:* the diff is exactly what the model will see differently.
+- The files are generated. Don't edit them by hand.
+- They are read from one fixed Contract (the replay's, every Builtin, actions on), so they hold no Contract's data.
+- A Builtin's guide is not in its file. A guide change still means an eval rerun.
 
 ### Scripted models and the database
 

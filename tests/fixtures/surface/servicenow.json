@@ -1,0 +1,42 @@
+[
+  {
+    "name": "servicenow_get_incident",
+    "description": "One incident of this Contract's assignment group (e.g. INC0010001): its\ndescription, and how it was resolved.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number"
+      ]
+    }
+  },
+  {
+    "name": "servicenow_search_incidents",
+    "description": "Incidents of this Contract's ServiceNow assignment group whose short\ndescription or description has every word of `text` (a service, an error\nmessage; at most 5 words, fewer find more), opened in the last `days`, newest\nfirst.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "days": {
+          "default": 365,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 10,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    }
+  }
+]
