@@ -1089,8 +1089,37 @@ async def test_a_trace_without_spans_or_a_missing_one_says_so() -> None:
     gone = Google(trace=httpx.Response(404, json={"error": {"status": "NOT_FOUND"}}))
     said = await refused(gone, "get_trace", trace_id=TRACE)
     assert said == f"no trace {TRACE} in this project: take an id from gcp_list_traces"
+    page = Google(trace=httpx.Response(404, text="<html>_Trace bucket not found</html>"))
+    said = await refused(page, "get_trace", trace_id=TRACE)
+    assert said == f"no trace {TRACE} in this project: take an id from gcp_list_traces"
     other = Google(logs=httpx.Response(404, json={"error": {"status": "NOT_FOUND"}}))
     assert await refused(other, "list_log_names") == "Google Cloud error 404: NOT_FOUND"
+
+
+@pytest.mark.anyio
+async def test_a_project_that_stores_no_traces_says_so_not_that_one_trace_is_missing() -> None:
+    """Cloud Trace answers 404 for every id where the project has no _Trace bucket:
+    the model must not go on looking for an id."""
+    why = {
+        "code": 404,
+        "message": f"_Trace bucket not found in project {PROJECT}",
+        "status": "NOT_FOUND",
+    }
+    unstored = Google(trace=httpx.Response(404, json={"error": why}))
+    said = await refused(unstored, "get_trace", trace_id=TRACE)
+    assert said == (
+        "this project stores no traces: Cloud Trace has no _Trace bucket for it. "
+        "Don't look for a trace here; read its logs and metrics"
+    )
+    assert said == gcp.UNSTORED and PROJECT not in said
+    # only those words: another 404 about the bucket is still a trace that isn't there
+    busy = Google(trace=httpx.Response(404, json={"error": {"message": "_Trace bucket busy"}}))
+    said = await refused(busy, "get_trace", trace_id=TRACE)
+    assert said == f"no trace {TRACE} in this project: take an id from gcp_list_traces"
+    # only a missing trace reads that way: another read's 404 keeps Google's words
+    logs = Google(logs=httpx.Response(404, json={"error": why}))
+    said = await refused(logs, "list_log_names")
+    assert said == f"Google Cloud error 404: NOT_FOUND _Trace bucket not found in project {PROJECT}"
 
 
 @pytest.mark.parametrize(
