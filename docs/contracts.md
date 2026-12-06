@@ -17,9 +17,9 @@ Fields for the cluster agents are in [client-cluster.md](client-cluster.md), opt
 - [Teachings](#teachings)
 - [Datadog](#datadog)
 - [Grafana](#grafana)
+- [Google Cloud](#google-cloud)
 - [Vendor integrations](#vendor-integrations)
 - [Azure](#azure)
-- [Google Cloud](#google-cloud)
 - [AWS](#aws)
 
 ## Layout and secrets
@@ -1354,6 +1354,167 @@ Before slice 22.2 Grafana was a vendor block (`vendor: grafana` with `env` and `
 - **Two Contracts may name the same Grafana's token.** Nothing refuses it, as with Jira.
 - A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
 
+## Google Cloud
+
+A builtin integration gives the agent the client's Google Cloud project as Evidence: its logs, its metrics and its traces. Every tool is a read.
+
+It is a Builtin ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)): the Hub calls the Cloud Logging, Cloud Monitoring and Cloud Trace APIs itself. Google's remote MCP servers are not used.
+
+### Config
+
+```yaml
+integrations:
+  - name: gcp
+    project: acme-prod            # this client's project id: every read is of it
+    key_secret: gcp-key           # a name in secrets.sops.yaml: a service account's JSON key
+    # tools: [list_log_names, list_log_entries, query_range]   # optional: fewer tools
+```
+
+| Field | Default | What it does |
+|---|---|---|
+| `project` | none, required | The project's id (not its number). The Hub puts it in every request. The agent can't name another |
+| `key_secret` | none, required | A name in `secrets.sops.yaml`. Its value is the service account's JSON key |
+| `tools` | all seven | Fewer tools, by name. It must keep `list_log_names`: the Health check reads it |
+
+A Contract has one `gcp` integration, so one project.
+
+The [Bill](optimizer.md) and a Prometheus with `auth: google` use the same key.
+
+### Service account
+
+Make a service account in the client's project. Give it these three roles:
+
+| Role | Identifier |
+|---|---|
+| Logs Viewer | `roles/logging.viewer` |
+| Monitoring Viewer | `roles/monitoring.viewer` |
+| Cloud Trace User | `roles/cloudtrace.user` |
+
+Then create a JSON key, and put the whole file in the Contract's `secrets.sops.yaml` under the name `key_secret` gives:
+
+```bash
+gcloud iam service-accounts keys create key.json --iam-account=squero@<project>.iam.gserviceaccount.com
+```
+
+Check it: the Contract's Health shows `gcp` once the Hub has read the project's log names.
+
+Notes:
+
+- Cloud Trace User can also manage trace scopes. The read-only token scopes keep it from doing so.
+- The Logging, Monitoring and Trace APIs must be enabled in the project.
+- An organization that blocks key creation (`iam.disableServiceAccountKeyCreation`) needs an exception for this account.
+- Monitoring Viewer also covers a Prometheus with `auth: google` (slice 19.1c). It must then be granted on the project in that Prometheus's URL, which with a metrics scope is the scoping project. See [Azure Monitor and Google Managed Prometheus](optimizer.md#azure-monitor-and-google-managed-prometheus-azure-google).
+
+### What the agent can read
+
+| Tool | What it reads |
+|---|---|
+| `gcp_list_log_names` | The project's logs, as ids a filter's `log_id("...")` takes |
+| `gcp_list_log_entries` | Log entries matching a filter in Logging's query language, newest first |
+| `gcp_list_metric_descriptors` | The project's metrics: type, kind, unit and label names |
+| `gcp_list_timeseries` | Time series for a Monitoring filter, aligned and, if asked, grouped |
+| `gcp_query_range` | A PromQL query over the project's Cloud Monitoring metrics |
+| `gcp_list_traces` | Traces of a time window with their root span, the slowest or the newest first |
+| `gcp_get_trace` | One trace, summarized (below) |
+
+A log entry is trimmed, never sent whole:
+
+- When, how severe, which log, and the resource with its labels.
+- Its payload: the text, or the JSON on one line, cut at 1,000 characters. A request log's method, URL, status and latency. The trace id, if it has one.
+- **An audit entry** is who did it, the method, the service, the resource and the result. Then the start of what was sent, cut at 1,000 characters (or, with nothing sent, of what came back).
+  - *Why:* a whole audit entry of a deploy is about 5,000 characters, most of it the object's full body.
+
+`list_timeseries` takes a small fixed aggregation:
+
+| Argument | Values | What it does |
+|---|---|---|
+| `align` | `mean` (default), `max`, `min`, `sum`, `rate`, `delta`, `p50`, `p95`, `p99` | How each series is aligned to the step |
+| `group_by` | up to 2 labels | The series sharing those labels become one |
+| `reduce` | `sum` (default), `mean`, `max`, `min`, `p50`, `p95`, `p99` | How a group is combined. Used only with `group_by` |
+
+A trace is summarized, never sent whole:
+
+- Its root, its start, its total time and its span count.
+- Its 30 slowest spans. Each has its parent's name, when it started after the trace began, and its labels.
+- Its failed spans: one with Cloud Trace's error labels, or an HTTP status of 500 and over. At most 50, and the rest are counted.
+
+Limits on every read:
+
+| Limit | Value |
+|---|---|
+| How far back | 7 days |
+| Log entries in one answer | 50 by default, 100 at most |
+| An entry's payload | Cut at 1,000 characters |
+| Labels of a resource, a series or a span | 20, each value cut at 200 characters |
+| Series in one answer | 20 |
+| Points of one series | 60. The step is set from the minutes asked, in whole minutes |
+| Traces in one answer | 20 |
+| Metrics in one answer | 100 |
+| Log names | 200 |
+| A filter or a query | 2,000 characters |
+
+The audit log is where a Change shows: the prompt tells the agent to read `log_id("cloudaudit.googleapis.com/activity")` for the time before the onset.
+
+### How a read stays the Hub's own
+
+- **The Hub writes every request.** The host is one of Google's three APIs, and the path holds the Contract's `project`.
+- **The model writes a filter or a PromQL query only**, and a few bounded values. It never names a project.
+- **The time range is the Hub's.** A log filter is put in parentheses after the Hub's own time bound.
+- **Two of the reads are POSTs** (`entries:list` and PromQL's `query_range`): Google's APIs take those queries in a body. The token's scopes are what keeps them reads.
+- **The token is minted by the Hub** from the key, at Google's token endpoint only. It never goes to the key's own `token_uri`.
+- **The scopes are `logging.read`, `monitoring.read` and `trace.readonly`.** So a token can't write, whatever the roles allow.
+- The key never leaves the Hub. A token is kept in memory until a minute before it ends, per Contract.
+- **A trace id goes into a path only as 32 hexadecimal characters.**
+- **A redirect is never followed, and nothing is retried.**
+- What comes back is redacted and masked like every other tool's output.
+
+### If a read goes wrong
+
+| What you see | What it means |
+|---|---|
+| `the gcp integration's key isn't a service account key` | The secret isn't a service account's JSON key with an RSA private key |
+| `Google refused the key (400): invalid_grant ...` | The key was deleted or disabled, or the Hub's clock is off |
+| `Google Cloud error 403: PERMISSION_DENIED ...` | A role is missing, or the API isn't enabled in the project |
+| `Google Cloud error 400: INVALID_ARGUMENT ...` | Google could not read the filter or the query. Its message says why |
+| `Google Cloud error 429: RESOURCE_EXHAUSTED ...` | The project's read quota is used up |
+| `no trace ... in this project: ...` | The project has no trace with that id |
+| `Google Cloud error 302: Found` | Something sent the Hub elsewhere. It was not followed |
+| `Google Cloud error: its answer was not the API's` | A page came back, not data: a proxy |
+| `Google Cloud took too long to answer: ...` | No answer in 30 seconds. The agent narrows the filter or the minutes |
+| `Google Cloud unreachable: ...`, `Google unreachable: ...` | No connection to the API, or to the token endpoint |
+
+An error shows the status and Google's message on one line, cut at 200 characters. It never shows the key, the signed assertion or the token.
+
+A bad key fails its own reads and its Health check. The Contract still loads, and the other Contracts are not affected.
+
+### Moving from the gcp vendor
+
+Before slice 22.3 Google Cloud was a vendor block (`vendor: gcp` with `env` and `env_secrets`). That block is refused when the Contract loads, with a message naming the new fields.
+
+| Before | Now |
+|---|---|
+| `vendor: gcp` | Remove it. The integration's `name` is `gcp` |
+| `env: {GOOGLE_CLOUD_PROJECT: acme-prod}` | `project: acme-prod` |
+| `env_secrets: {GOOGLE_SERVICE_ACCOUNT_KEY: gcp-key}` | `key_secret: gcp-key` |
+| `tools: {list_log_entries: read, ...}` | `tools: [list_log_entries, ...]`, or leave it out for all seven |
+| `probe: ...` | Remove it. Health reads the log names |
+
+- The seven tools keep their names. Their arguments are the Hub's own now: `filter`, `minutes`, `query`, `trace_id`. None takes a project.
+- The other ten tools of Google's servers are gone (see Known limits).
+- The role MCP Tool User (`roles/mcp.toolUser`) is no longer needed. Remove it from the service account.
+- The key and the three other roles stay as they are.
+
+### Known limits
+
+- **One project per Contract.** A client's other projects are not read.
+- **An audit entry shows the first 1,000 characters of what was sent.** A changed value further in (an environment variable of a new Cloud Run revision) is not shown. The entry still says who changed what, and when.
+- **Not offered:** alert policies, log buckets, views and scopes, trace scopes, Error Reporting.
+- **PromQL is asked at location `global`.**
+- **Only v1 spans' labels mark a failed span:** `/error/message`, `/error/name`, or an HTTP status label of 500 and over.
+- **A distribution point is its count and mean.** Use `align: p50`, `p95` or `p99` for a percentile.
+- **Not checked live yet.** The requests follow Google's API discovery documents, and the answers' shapes are the ones a sandbox project gave in October 2026 through Google's servers. Traces have not been read from a real project. See [Phase 22](roadmap/phase-22.md).
+- A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
+
 ## Vendor integrations
 
 Besides the builtins, a Contract can turn on a vendor MCP server that the Hub knows.
@@ -1394,7 +1555,7 @@ integrations:
 - A tool not listed in `tools` is invisible.
 - A tool needs approval if its list entry says `write`, or if the server doesn't mark it read-only.
 
-A remote vendor runs nothing in the Hub. The Hub calls the vendor's own https servers.
+A remote vendor runs nothing in the Hub. The Hub calls the vendor's own https servers. None is in the registry since Google Cloud became a Builtin (slice 22.3).
 
 - The urls come from the Hub's registry, never from the contracts repo.
 - A url may take one of the Contract's variables, such as a vendor's site. The registry fixes the values it accepts.
@@ -1421,8 +1582,7 @@ Drift checks:
 
 - `--check` fails when the running vendor no longer matches its snapshot.
 - hub-smoke runs it in CI.
-- `gcp` isn't pinned. Google deploys its servers. So in hub-smoke its drift is a warning, not a failure.
-- Drift can't make the Hub less safe there. A new tool stays hidden until a Contract lists it. A tool that stops claiming read-only needs approval. Production always uses the live schemas.
+- Drift can't make the Hub less safe. A new tool stays hidden until a Contract lists it. A tool that stops claiming read-only needs approval. Production always uses the live schemas.
 - Only a replay sees an old snapshot, until `make snapshots` runs.
 - The vendor runs with no Contract and no variables for this. So no credential can end up in the file.
 
@@ -1504,67 +1664,6 @@ Known gaps under Reader:
 - The App Service diagnostics detectors return empty tables under Reader. So don't list them.
 
 `src/squero/servers/snapshots/azure.json` lists every tool with its arguments.
-
-## Google Cloud
-
-**Google Cloud** is a registry vendor, `gcp`.
-
-It uses Google's own remote MCP servers:
-
-- Cloud Logging;
-- Cloud Monitoring;
-- Cloud Trace.
-
-Their URLs are `https://{logging,monitoring,cloudtrace}.googleapis.com/mcp`. They are merged into one integration of 17 tools. Every one is annotated read-only.
-
-### How it connects
-
-- Nothing runs on the Hub.
-- The Hub calls those URLs with a token it mints from the Contract's service account key.
-- The token request goes to Google's token endpoint only. It never goes to the key's own `token_uri`.
-- The scopes are `logging.read`, `monitoring.read` and `trace.readonly`. So a token can't write, whatever the roles allow.
-- The key never leaves the Hub.
-- Error Reporting has no remote server, so it isn't offered.
-
-### Config
-
-```yaml
-integrations:
-  - name: gcp
-    vendor: gcp
-    env: {GOOGLE_CLOUD_PROJECT: <project id>}
-    env_secrets: {GOOGLE_SERVICE_ACCOUNT_KEY: gcp-key}    # the JSON key, only from secrets.sops.yaml
-    tools: {list_log_names: read, list_log_entries: read, query_range: read, list_traces: read, get_trace: read}
-```
-
-- The prompt names the project. So the model passes `projects/<id>` where a tool wants it.
-- `list_log_names` must be listed. The health page calls it on the project.
-- Listing these servers' tools needs no credential. Without that call, a revoked key would show as healthy.
-
-### Service account
-
-Make a service account in the client's project. Give it these four roles:
-
-| Role | Identifier |
-|---|---|
-| Logs Viewer | `roles/logging.viewer` |
-| Monitoring Viewer | `roles/monitoring.viewer` |
-| Cloud Trace User | `roles/cloudtrace.user` |
-| MCP Tool User (allows calling MCP tools) | `roles/mcp.toolUser` |
-
-Monitoring Viewer also covers a Prometheus with `auth: google` (slice 19.1c). It must then be granted on the project in that Prometheus's URL, which with a metrics scope is the scoping project. See [Azure Monitor and Google Managed Prometheus](optimizer.md#azure-monitor-and-google-managed-prometheus-azure-google).
-
-Then create a JSON key:
-
-```bash
-gcloud iam service-accounts keys create key.json --iam-account=squero@<project>.iam.gserviceaccount.com
-```
-
-Notes:
-
-- Cloud Trace User can also manage trace scopes. The read-only token scopes keep it from doing so.
-- The Logging, Monitoring and Trace APIs must be enabled in the project.
-- An organization that blocks key creation (`iam.disableServiceAccountKeyCreation`) needs an exception for this account.
 
 ## AWS
 

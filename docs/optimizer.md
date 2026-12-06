@@ -186,7 +186,7 @@ clusters:
 | The token's reach | `https://prometheus.monitor.azure.com/.default` | `monitoring.read`, and nothing else |
 
 - **Only these two URL shapes are accepted.** A token taken with a client's app or key goes to that cloud's own host and nowhere else. The sovereign clouds (Azure Government, China) aren't accepted yet.
-- **Google's project** is the one in the URL. With a metrics scope it is the scoping project, which can differ from the integration's `GOOGLE_CLOUD_PROJECT`.
+- **Google's project** is the one in the URL. With a metrics scope it is the scoping project, which can differ from the integration's `project`.
 - **The token** is asked for before a reader's first query, with that reader's own timeout, and kept in memory until a minute before it expires. It is never stored. Each read of a cluster asks for its own.
 - **The agent's `active_alerts`** answers that the store serves no alerts. Neither has that page. Its `query` and `query_range` work as on any store.
 
@@ -1029,7 +1029,7 @@ billing: {tag: "squero-cluster=kind", table: "my-project.billing.gcp_billing_exp
 - It holds data only from then on.
 - The `gcp` integration's service account needs:
   - BigQuery Data Viewer on the dataset;
-  - BigQuery Job User on its own project, the `GOOGLE_CLOUD_PROJECT`, where the query runs.
+  - BigQuery Job User on its own project, the integration's `project`, where the query runs.
 - For this read alone, the Hub mints a token with only the `bigquery.readonly` scope.
 - It sums `cost` (before credits) of Compute Engine's core and RAM SKUs per UTC day.
 - Spot ones ("Spot Preemptible ...") are included.

@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 4 of 7 slices built (22.0, 22.1a, 22.1b and 22.2, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06).
+**Status:** grilled 2026-12-06. 5 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3's live recording and eval are owed.
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -14,7 +14,7 @@
 | [22.1a](#221a-the-tool-surface-files) | Each Builtin's Tool surface as a committed file, and the test that compares it with the code | ✅ done |
 | [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
 | [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built |
-| [22.3](#223-google-cloud) | Google Cloud as a Builtin | Not built |
+| [22.3](#223-google-cloud) | Google Cloud as a Builtin; Google's remote MCP servers are no longer called | ✅ built; live recording and eval owed |
 | [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
 | [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
 
@@ -247,12 +247,76 @@ Said in the grill as built without asking:
 
 ## 22.3 Google Cloud
 
-**What:** a `gcp` Builtin over the Logging, Monitoring and Trace APIs, with the token the Hub already mints from the Contract's key (`GoogleKey`, read-only scopes).
+**What:** a `gcp` Builtin over the Cloud Logging, Cloud Monitoring and Cloud Trace APIs, in place of the `gcp` vendor (Google's three remote MCP servers). It reads one project, the Contract's, with a token the Hub mints from the Contract's service account key.
 
-**Planned:**
-- The tools the two Scenarios use (log names, log entries, metric descriptors, time series, PromQL), plus traces.
-- The Bill and Google Managed Prometheus already use the same key. They find it by `Contract.gcp_vendor()`, which moves with the block.
-- Both Scenarios recorded again in the sandbox, after a cost estimate and the owner's yes.
+**Decided (grill, 2026-12-06, four decisions, all as recommended):**
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | One project per integration, fixed in the Contract block. The Hub puts it in every request, and the model can't name another | Through Google's servers the model passed `projects/<id>` itself. A project is the client's boundary, so the Hub holds it |
+| 2 | Both metric tools stay: `list_timeseries` (a Monitoring filter with a small fixed aggregation) and `query_range` (PromQL) | The recorded runs used both. PromQL alone needs a metric's PromQL name, which is not its type |
+| 3 | The Hub trims a log entry: when, severity, log, resource, payload cut at 1,000 characters. An audit entry is who did what to which resource, the result and the start of the request | The recorded answer was 52 KB for 22 entries. An audit entry of a deploy is about 5 KB, most of it the object's whole body |
+| 4 | Both Scenarios are recorded live from a fresh sandbox project, then evaluated. Each spend is asked first | A recording should hold what the new tool returns from a real project, traces included |
+
+Said in the grill as built without asking:
+
+| What | Value |
+|---|---|
+| The tools | Seven, with their names kept: `list_log_names`, `list_log_entries`, `list_metric_descriptors`, `list_timeseries`, `query_range`, `list_traces`, `get_trace` |
+| A trace | A summary, as Grafana's: root, total time, the 30 slowest spans, the failed spans |
+| The block | `name: gcp`, `project`, `key_secret`, optional `tools` |
+| The `vendor: gcp` block | Refused at load, naming the new fields |
+| Health | One read of the project's log names. A `tools` list must keep `list_log_names` |
+| Bounds | 7 days back, 50 entries (100 at most), 20 series, 20 traces |
+| The token | The same read-only scopes, asked at Google's token endpoint only |
+| The role MCP Tool User | No longer needed |
+| The audit log as a Change | Guide text, as before |
+| Links in a Report | None |
+
+**Built without asking, beyond that list:**
+- **The guide never names the project.** It says every call reads the client's one project.
+- **`list_log_names` gives ids**, as a filter's `log_id("...")` takes them: without the project, decoded.
+- **An audit entry with nothing sent** (a system event) shows the start of what came back instead.
+- **A log filter goes in parentheses** after the Hub's own time bound, so an `OR` in it can't widen the time.
+- **`list_timeseries`' step is set from the minutes asked**, in whole minutes: at most 60 points a series. `query_range`'s step is the same.
+- **A distribution's point** is its count and mean. `align` takes `p50`, `p95` and `p99` for a percentile.
+- **`list_traces` takes `order`:** the slowest first (the default) or the newest.
+- **A failed span** is one with Cloud Trace's error labels, or an HTTP status label of 500 and over. At most 50 are shown, and the rest counted.
+- **A bad key fails its own reads, not the Contract's load.** The key is read when a tool first needs a token.
+- **A token is kept** in memory until a minute before it ends, per Contract. A 401 drops it.
+- **A filter or a query is at most 2,000 characters.**
+- **The project is one of the Contract's identifiers** in the check that shared Runbooks name no client.
+- **`GoogleKey` moved** from `servers/vendors.py` to `servers/gcp.py`. The Bill and Google Managed Prometheus import it from there.
+- **`Contract.gcp_vendor()` became `Contract.gcp()`.**
+- **`squero mcp gcp`** runs the server on its own.
+
+**Built (2026-12-06):**
+- `servers/gcp.py`: the seven tools over Google's REST APIs with `httpx`. No SDK, and no call to Google's MCP servers.
+- `contracts.py`: the `gcp` block. A `vendor: gcp` block is refused under any name, naming the new fields.
+- The Hub's list has every tool as a read, and each claims read-only: none needs approval.
+- **The vendor is gone:** its registry entry, its schema snapshot (17 tools), and its drift check in hub-smoke and `make snapshots`. No remote Vendor server is left in the registry.
+- `evals/record_gcp.py` rewritten for the Builtin: it writes both Scenarios, with traces.
+- Both Scenarios hold the Builtin's answers (see **Known limits** for how).
+- `tests/fixtures/surface/gcp.json`: its Tool surface.
+- `docs/contracts.md`: [Google Cloud](../contracts.md#google-cloud), with the service account, limits, errors and how to move a vendor block over.
+
+**Tests:** 179 in `tests/test_gcp.py`, with two Contracts on two projects, each with its own key; 141 mutations, all caught. Every line and branch of `servers/gcp.py` runs. The three tests of a remote Vendor server moved to `tests/test_vendor_remote.py`.
+
+**Checked (2026-12-06), free:**
+- Every request's method, path and parameters against Google's API discovery documents (Logging v2, Monitoring v3 and v1, Cloud Trace v1).
+- The answers recorded from the sandbox on 2026-10-18 are in those APIs' own shapes. Passed through the Builtin, the log answer is 21,567 characters, down from 52,453.
+
+**Not checked yet:** a live read. See [Live checks and owed items](#live-checks-and-owed-items).
+
+**Known limits:**
+- **The two Scenarios' recordings are derived, not live.** They are the sandbox answers of 2026-10-18 passed through the Builtin's own code, with five tools and no trace. The live recording (decision 4) replaces them.
+- **`gcp-who-deployed` does not need `read_more` until then.** With ten errors before them, the trimmed audit entries start inside the output cap (the deployer at about character 5,900 of 8,000). The recorder asks for thirty errors, so a live recording puts them past it again. No other Scenario needs `read_more`; its unit tests still cover it.
+- **Evals owed.** The tools' schemas, answers and guide changed, so both Scenarios must be evaluated. They run on the live recording.
+- **An audit entry shows the first 1,000 characters of what was sent.** In the recorded deploy, the changed setting (`UPSTREAM_TIMEOUT_MS`) is about 1,450 characters into a system event's body, so it is not shown. The entry still says who deployed, what and when; the service's own logs show the timeout.
+- **One project per Contract.**
+- **Traces have never been read from a real project.** Their tests use the shapes Cloud Trace documents.
+- **A Contract with a `vendor: gcp` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-gcp-vendor) has the table.
+- **The registry still holds its remote-vendor code** (urls, login, `Reasons`), now unused. It goes with the registry in 22.5.
 
 ## 22.4 Azure
 
@@ -270,7 +334,7 @@ Said in the grill as built without asking:
 **What:** what no Integration uses any more is deleted.
 
 **Planned:**
-- `servers/vendors.py`'s registry, proxies, `capture` and `drift`. The token helpers other modules import (`GoogleKey`) move, not go.
+- `servers/vendors.py`'s registry, proxies, `capture` and `drift`, and its remote-vendor code. (`GoogleKey` already moved, in 22.3.)
 - `servers/snapshots/`, `squero integrations snapshot` and `make snapshots`.
 - The `Vendor` Contract block, and 19.6a's login path with its tests.
 - `docs/contracts.md`'s Vendor integrations section, and `AGENTS.md`'s map and recipe.
@@ -280,4 +344,5 @@ Said in the grill as built without asking:
 
 - Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
 - Grafana (22.2): done. The two Scenarios were recorded again from the demo's LGTM image, and their eval passed (2026-12-06).
-- Google Cloud (22.3) and Azure (22.4): each Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).
+- Google Cloud (22.3): both Scenarios recorded live from a fresh sandbox project with `evals/record_gcp.py`, traces included, then their eval. Both need a cost estimate and the owner's yes first. Until then the Scenarios hold the October answers passed through the Builtin.
+- Azure (22.4): its Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).

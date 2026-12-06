@@ -43,7 +43,7 @@ from squero.contracts import (
 )
 from squero.listprices import SAFE, why
 from squero.servers.aws import authorization
-from squero.servers.vendors import GOOGLE_TOKEN_URL, GoogleKey
+from squero.servers.gcp import GOOGLE_TOKEN_URL, GoogleKey
 
 log = logging.getLogger(__name__)
 
@@ -254,9 +254,9 @@ def minted(contract: Contract, how: str) -> Minted:
             }
 
         return Minted("Azure Monitor", entra)
-    gcp = contract.gcp_vendor()
+    gcp = contract.gcp()
     assert gcp is not None
-    key = _var(contract, gcp, "GOOGLE_SERVICE_ACCOUNT_KEY")
+    key = contract.secret(gcp.key_secret)
 
     def google() -> tuple[str, dict[str, str]]:
         # read when first asked, never at load: one Contract's bad key stops no other's

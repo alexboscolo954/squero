@@ -111,9 +111,6 @@ snapshots: image ## vendors' tool schemas, from the pinned binaries in the image
 	docker run --rm squero:ci integrations snapshot azure --out - \
 	  >src/squero/servers/snapshots/azure.json.tmp
 	mv src/squero/servers/snapshots/azure.json.tmp src/squero/servers/snapshots/azure.json
-	docker run --rm squero:ci integrations snapshot gcp --out - \
-	  >src/squero/servers/snapshots/gcp.json.tmp
-	mv src/squero/servers/snapshots/gcp.json.tmp src/squero/servers/snapshots/gcp.json
 
 deploy-smoke: image ## real image + shipped manifests on kind
 	kind load docker-image squero:ci --name $(CLUSTER)

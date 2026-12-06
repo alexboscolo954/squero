@@ -38,10 +38,8 @@ FULL: dict[str, Any] = {
         },
         {
             "name": "gcp",
-            "vendor": "gcp",
-            "env": {"GOOGLE_CLOUD_PROJECT": "acme-shop-4f2a"},
-            "env_secrets": {"GOOGLE_SERVICE_ACCOUNT_KEY": "gcp"},
-            "tools": {"list_log_names": "read"},
+            "project": "acme-shop-4f2a",
+            "key_secret": "gcp",
         },
     ],
     "slack": {"operator_channel": "C0ACMEOPS1", "client_channel": "C0ACMECLI1"},
@@ -77,7 +75,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("Key AKIAACMEACMEACMEACME was rotated.", "AWS access key id"),
         ("Post in C0ACMEOPS1.", "operator channel"),
         ("Tell C0ACMECLI1.", "client channel"),
-        ("Logs live in project acme-shop-4f2a.", "gcp GOOGLE_CLOUD_PROJECT"),
+        ("Logs live in project acme-shop-4f2a.", "Google Cloud project"),
     ],
 )
 def test_a_shared_file_naming_a_contract_is_refused(repo: Path, text: str, what: str) -> None:

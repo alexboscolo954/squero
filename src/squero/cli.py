@@ -683,6 +683,7 @@ def main(argv: list[str] | None = None) -> int:
             "servicenow",
             "datadog",
             "grafana",
+            "gcp",
         ],
     )
     m.add_argument("--contract", required=True, help="serve this Contract's integration")

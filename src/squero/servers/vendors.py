@@ -18,21 +18,16 @@ vendor that lists nothing without its login is snapshotted with its own variable
 from the environment of whoever takes it (19.6a).
 """
 
-import asyncio
-import base64
 import difflib
 import json
 import re
 import string
-import time
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import httpx2
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from fastmcp import Client, FastMCP
 from fastmcp.client.transports import StdioTransport, StreamableHttpTransport
 from fastmcp.server import create_proxy
@@ -184,91 +179,6 @@ AZURE_TOOLS = (
     "subscription_list",
 )
 
-# Google's token endpoint, never the key file's own `token_uri`: a key edited in the
-# contracts repo must not send a signed assertion elsewhere.
-GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
-# Read-only scopes: a token can't write even where a role could (cloudtrace.user
-# creates trace scopes), nor if Google adds a write tool to these servers.
-GOOGLE_SCOPES = " ".join(
-    f"https://www.googleapis.com/auth/{s}"
-    for s in ("logging.read", "monitoring.read", "trace.readonly")
-)
-
-
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-class GoogleKey(httpx2.Auth):
-    """Bearer tokens for a service account key (OAuth 2 JWT bearer, RFC 7523), minted
-    by the Hub: the key never leaves it. One per integration, so a Run reuses its
-    token until a minute before it expires. No assertion or token in any error."""
-
-    def __init__(self, key: str, scopes: str = GOOGLE_SCOPES) -> None:
-        self.scopes = scopes  # the MCP servers' read scopes unless the Hub needs another API
-        info = json.loads(key)
-        self.email, self.key_id = info["client_email"], info["private_key_id"]
-        private = serialization.load_pem_private_key(info["private_key"].encode(), None)
-        if not isinstance(private, rsa.RSAPrivateKey):
-            raise ValueError("a Google service account key is RSA")
-        self.private = private
-        self.token, self.expires = "", 0.0
-        self.lock = asyncio.Lock()  # a Run's three servers start at once: one token
-
-    def assertion(self, now: int) -> str:
-        header = {"alg": "RS256", "typ": "JWT", "kid": self.key_id}
-        claims = {
-            "iss": self.email,
-            "scope": self.scopes,
-            "aud": GOOGLE_TOKEN_URL,
-            "iat": now,
-            "exp": now + 600,
-        }
-        signed = ".".join(_b64(json.dumps(p).encode()) for p in (header, claims))
-        signature = self.private.sign(signed.encode(), padding.PKCS1v15(), hashes.SHA256())
-        return f"{signed}.{_b64(signature)}"
-
-    async def refresh(self) -> None:
-        now = int(time.time())
-        grant = {
-            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-            "assertion": self.assertion(now),
-        }
-        async with httpx2.AsyncClient(timeout=CALL_SECONDS) as http:
-            r = await http.post(GOOGLE_TOKEN_URL, data=grant)
-        if r.status_code != 200:  # Google's error names the problem, never the assertion
-            error = r.json() if "json" in r.headers.get("content-type", "") else {}
-            raise RuntimeError(
-                f"Google token for {self.email}: HTTP {r.status_code} "
-                f"{error.get('error', '')} {error.get('error_description', '')}".rstrip()
-            )
-        body = r.json()
-        self.token, self.expires = body["access_token"], now + float(body["expires_in"])
-
-    async def async_auth_flow(
-        self, request: httpx2.Request
-    ) -> AsyncGenerator[httpx2.Request, httpx2.Response]:
-        async with self.lock:
-            if time.time() > self.expires - 60:
-                await self.refresh()
-        request.headers["Authorization"] = f"Bearer {self.token}"
-        yield request
-
-
-GCP_GUIDE = """\
-Google Cloud ({name}_ tools), project {GOOGLE_CLOUD_PROJECT}: name it in every call,
-as "projects/{GOOGLE_CLOUD_PROJECT}" (resourceNames, parent, name) or
-"{GOOGLE_CLOUD_PROJECT}" (projectId). Logs: {name}_list_log_entries with a filter
-that bounds the time and narrows the resource, such as timestamp>="<start>" AND
-severity>=ERROR AND resource.type="cloud_run_revision", orderBy "timestamp desc" and
-a small pageSize. Metrics: {name}_query_range with location "global" (it fails with
-no reason without it) and PromQL, where a metric name's dots and slash become
-underscores and a colon, and a Cloud Run one needs its resource:
-run_googleapis_com:request_count{{monitored_resource="cloud_run_revision"}}. Or
-{name}_list_timeseries with a filter such as metric.type="run.googleapis.com/request_count".
-Traces: {name}_list_traces over a time window, then {name}_get_trace on a slow one.
-"""
-
 
 VENDORS: dict[str, Spec] = {
     # Read-only by flag, and only these tools: metadata, health, metrics and logs an SRE
@@ -306,35 +216,6 @@ VENDORS: dict[str, Spec] = {
                 "lists config writes, deployments and restarts, with who and when. It names "
                 "the operation, not the new values. A write shortly before the onset is a "
                 "strong lead.",
-            ),
-        ),
-    ),
-    # Google's own remote MCP servers: every tool claims read-only, and the token the
-    # Hub mints has read-only scopes. Unpinned: Google deploys them, so drift is a
-    # warning (hub-smoke), and only a replay sees an old schema. Error Reporting has
-    # no remote server.
-    "gcp": Spec(
-        (),
-        frozenset({"GOOGLE_CLOUD_PROJECT", "GOOGLE_SERVICE_ACCOUNT_KEY"}),
-        GCP_GUIDE,
-        secret_env=frozenset({"GOOGLE_SERVICE_ACCOUNT_KEY"}),
-        urls=tuple(
-            f"https://{s}.googleapis.com/mcp" for s in ("logging", "monitoring", "cloudtrace")
-        ),
-        auth=lambda env: GoogleKey(env["GOOGLE_SERVICE_ACCOUNT_KEY"]),
-        required_env={
-            "GOOGLE_CLOUD_PROJECT": r"[a-z][a-z0-9-]{4,28}[a-z0-9]",
-            "GOOGLE_SERVICE_ACCOUNT_KEY": r".+",
-        },
-        probe=("list_log_names", {"parent": "projects/{GOOGLE_CLOUD_PROJECT}"}),
-        changes=(
-            (
-                "list_log_entries",
-                "What changed (a Change): the audit log, {name}_list_log_entries with "
-                'logName="projects/{GOOGLE_CLOUD_PROJECT}/logs/cloudaudit.googleapis.com'
-                '%2Factivity" and a time bound before the onset, lists deploys and config '
-                "changes (protoPayload.methodName, resourceName), with who and when. A "
-                "change shortly before the onset is a strong lead.",
             ),
         ),
     ),

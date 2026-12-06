@@ -15,7 +15,7 @@ import httpx
 from squero import listprices, usage
 from squero.contracts import Aws, Cluster, Contract
 from squero.servers.aws import authorization
-from squero.servers.vendors import GOOGLE_TOKEN_URL, GoogleKey
+from squero.servers.gcp import GOOGLE_TOKEN_URL, GoogleKey
 
 if TYPE_CHECKING:
     from squero.store import Store
@@ -399,13 +399,13 @@ def reader(c: Contract, cl: Cluster) -> Callable[[httpx.Client, str, str, str, f
             var("AZURE_SUBSCRIPTION_ID"), tag, start, end,
         )  # fmt: skip
     if c.bill_provider(cl) == "gcp":
-        gcp = c.gcp_vendor()
+        gcp = c.gcp()
         assert gcp is not None and cl.billing is not None and cl.billing.table is not None
         table = cl.billing.table
         return lambda http, tag, start, end, now: gcp_fetch(
             http,
-            c.secret(gcp.env_secrets["GOOGLE_SERVICE_ACCOUNT_KEY"]).get_secret_value(),
-            gcp.env["GOOGLE_CLOUD_PROJECT"],
+            c.secret(gcp.key_secret).get_secret_value(),
+            gcp.project,
             table,
             tag,
             start,
