@@ -46,6 +46,7 @@ from squero.contracts import (
     Aws,
     Contract,
     Datadog,
+    Grafana,
     Incidents,
     Integration,
     Jira,
@@ -63,6 +64,7 @@ from squero.servers import (
     Access,
     aws,
     datadog,
+    grafana,
     incidents,
     jira,
     kubernetes,
@@ -363,14 +365,14 @@ def build_mcp(
             guides.append(aws.GUIDE.format(name=i.name, regions=", ".join(i.regions)))
         if isinstance(i, Datadog):
             guides.append(datadog.guide(i.tools))
+        if isinstance(i, Grafana):
+            guides.append(grafana.guide(i.tools))
+            if grafana.LINK in grafana.offered(i.tools):  # the one Link tool
+                link_tools.add(f"{i.name}_{grafana.LINK}")
         if isinstance(i, Vendor):
             spec = vendors.VENDORS[i.vendor]
             if spec.guide:
                 guides.append(spec.guide.format(name=i.name, **i.env))
-            for tool, sentence in spec.links:
-                if tool in i.tools:
-                    link_tools.add(f"{i.name}_{tool}")
-                    guides.append(sentence.format(name=i.name))
             guides += [
                 sentence.format(name=i.name, **i.env)
                 for tool, sentence in spec.changes
@@ -419,6 +421,8 @@ def probes(contract: Contract) -> list[tuple[str, str | None, dict[str, Any]]]:
             checks.append(("aws", "aws_describe_alarms", {"state": "ALARM"}))
         elif isinstance(i, Datadog):
             checks.append(("datadog", f"datadog_{datadog.PROBE}", {"limit": 1}))
+        elif isinstance(i, Grafana):
+            checks.append(("grafana", f"grafana_{grafana.PROBE}", {}))
         elif isinstance(i, Incidents):
             checks.append(("incidents", "incidents_search", {"keywords": "health", "limit": 1}))
         elif isinstance(i, Sizings):
@@ -488,6 +492,10 @@ def integration_server(
         token = contract.secret(integration.token_secret)
         server = datadog.build_server(integration.site, token, integration.tools)
         return server, datadog.access(integration.tools)
+    if isinstance(integration, Grafana):
+        token = contract.secret(integration.token_secret)
+        server = grafana.build_server(integration.url, token, integration.org_id, integration.tools)
+        return server, grafana.access(integration.tools)
     if isinstance(integration, Vendor):
         if snapshots:
             server = vendors.snapshot_server(integration.vendor, integration.name)

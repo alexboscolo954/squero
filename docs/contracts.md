@@ -16,6 +16,7 @@ Fields for the cluster agents are in [client-cluster.md](client-cluster.md), opt
 - [Similar incidents](#similar-incidents)
 - [Teachings](#teachings)
 - [Datadog](#datadog)
+- [Grafana](#grafana)
 - [Vendor integrations](#vendor-integrations)
 - [Azure](#azure)
 - [Google Cloud](#google-cloud)
@@ -1207,6 +1208,152 @@ An error shows Datadog's status and its message on one line, cut at 200 characte
 - **Two Contracts may name the same organization's token.** Nothing refuses it, as with Jira.
 - A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
 
+## Grafana
+
+A builtin integration gives the agent the client's Grafana as Evidence: Loki's logs and Tempo's traces, and links from a Report to what it read.
+
+It is a Builtin ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)): the Hub calls Grafana's HTTP API itself. Grafana's MCP server (`mcp-grafana`) is not used and no longer ships in the image. Every tool is a read.
+
+### Config
+
+```yaml
+integrations:
+  - name: grafana
+    url: https://grafana.acme.example    # this client's Grafana
+    token_secret: grafana-token          # a name in secrets.sops.yaml: a service account's token
+    # org_id: 2                          # optional: the organization, if not the token's own
+    # tools: [list_datasources, query_loki_patterns, query_loki_logs]   # optional: fewer tools
+```
+
+| Field | Default | What it does |
+|---|---|---|
+| `url` | none, required | This client's Grafana. The token goes there and nowhere else, and every link in a Report starts with it |
+| `token_secret` | none, required | A name in `secrets.sops.yaml`. Its value is a service account's token, sent as a Bearer header |
+| `org_id` | the token's own | The Grafana organization to read, sent as `X-Grafana-Org-Id` and put in each link |
+| `tools` | all ten | Fewer tools, by name. It must keep `list_datasources`: the Health check reads it |
+
+The `url`:
+
+- **`https://` only.** A path after the host is fine (`https://tools.acme.example/grafana`).
+- **Plain `http://` only for `localhost` and `127.0.0.1`:** a port-forward on the Hub's own machine, as in the demo.
+  - *Why:* over plain http the token travels in clear.
+- No login, query or fragment in it.
+
+### Set it up
+
+1. In the client's Grafana, open **Administration > Users and access > Service accounts** and add one with the **Viewer** role.
+2. Add a token to it and copy it once.
+3. Put the token in the Contract's `secrets.sops.yaml` under the name `token_secret` gives.
+4. Check it: the Contract's Health shows `grafana` once the Hub has read the datasource list.
+
+Give each Contract its own service account, in that client's Grafana.
+
+*Why Viewer is enough:* Viewer may list the datasources and query them, and nothing else is asked. Checked on Grafana 13.2 with Loki and Tempo.
+
+### What the agent can read
+
+| Tool | What it reads |
+|---|---|
+| `grafana_list_datasources` | Each datasource's uid, name and type. Never its address or its login |
+| `grafana_list_loki_label_names` | The label names of the logs a Loki datasource took in |
+| `grafana_list_loki_label_values` | One label's values, such as the services that log |
+| `grafana_query_loki_stats` | How much a stream selector matches: streams, chunks, entries, bytes |
+| `grafana_query_loki_patterns` | The most frequent line patterns, with a count each |
+| `grafana_query_loki_logs` | Log lines matching a LogQL query, newest first. A metric query gives its series instead |
+| `grafana_search_tempo_traces` | Traces matching a TraceQL query: id, root, total time, spans per service |
+| `grafana_get_tempo_trace` | One trace, summarized (below) |
+| `grafana_list_tempo_attribute_values` | The values one trace attribute had |
+| `grafana_generate_deeplink` | A link that opens a query in this Grafana's Explore. The Link tool |
+
+A trace is summarized, never sent whole:
+
+- Its root, its total time, and the span count per service.
+- Its 30 slowest spans. Each has its parent's name, when it started after the trace began, and its attributes.
+- Its error spans, with their status message and up to 5 events each (an exception's message is one). At most 50, and the rest are counted.
+
+Limits on every read:
+
+| Limit | Value |
+|---|---|
+| How far back | 7 days |
+| Log lines in one answer | 50 by default, 100 at most |
+| A log line, a pattern | Cut at 1,000 characters |
+| Labels of a line, attributes of a span | 20, each value cut at 200 characters |
+| Patterns in one answer | The 20 most frequent |
+| Traces in one search | 20, with up to 3 matched spans each |
+| Series of a LogQL metric query | 20, each with its newest 300 points |
+| Label names, label values, attribute values | 200 |
+| Datasources | 100 |
+
+### Links in a Report
+
+With `generate_deeplink`, a Report links its key Evidence to Grafana.
+
+- The agent passes a datasource's uid, its query and how many minutes back. The Hub builds the link.
+- The link starts with the Contract's `url`. The query is data inside it, and can't change where it goes.
+- Its time range is fixed when it is built, so it shows the same data later.
+- The Hub shows a link only if this tool returned exactly it during the Run. A URL in a log line or a span attribute is client data, and is dropped.
+- It opens a Loki or a Tempo datasource. For Tempo, a trace's id as the query opens that trace.
+
+Leave `generate_deeplink` out of `tools` and Reports carry no links.
+
+### How a read stays the Hub's own
+
+- **The Hub writes every request, and every one is a GET.** The path and the time range are fixed in its code.
+- **The model writes LogQL or TraceQL only**, and a few bounded values.
+- **A datasource is one Grafana itself lists.** On every call the Hub asks Grafana for its datasources and takes the one whose uid matches, if it is of the type the tool reads (`loki` or `tempo`). A uid it doesn't list is refused before anything is sent to it.
+- **Loki and Tempo are reached through Grafana's datasource proxy**, with the one token. The Hub never holds their addresses or their logins.
+- **A label, an attribute name and a trace id go into a path only in their own form**, and as one path segment.
+- **A redirect is never followed, and nothing is retried.**
+- What comes back is redacted and masked like every other tool's output.
+
+### If a read goes wrong
+
+| What you see | What it means |
+|---|---|
+| `Grafana error 401: ...` | The token is wrong, expired or revoked |
+| `Grafana error 403: ...` | The service account may not list or query that datasource |
+| `Grafana error 400: ...` | Loki or Tempo could not read the query. Its message says why |
+| `no datasource '...' in this Grafana: ...` | The uid isn't in Grafana's list. The agent takes one from `grafana_list_datasources` |
+| `datasource '...' is prometheus, and this tool reads loki: ...` | The datasource is of another type |
+| `this Loki has no log patterns: its pattern ingester is off. ...` | Loki runs without `pattern_ingester.enabled`. The agent reads lines instead |
+| `no trace ... in this Tempo: ...` | Tempo has no trace with that id |
+| `Grafana error 302: Found` | Something sent the Hub elsewhere. It was not followed |
+| `Grafana error: its answer was not the API's` | A page came back, not data: a proxy, or a sign-in page |
+| `Grafana took too long to answer: ...` | No answer in 30 seconds. The agent narrows the query or the minutes |
+| `Grafana unreachable: ...` | No connection |
+
+An error shows the status and Grafana's, Loki's or Tempo's message on one line, cut at 200 characters. It never shows the token.
+
+### Moving from the grafana vendor
+
+Before slice 22.2 Grafana was a vendor block (`vendor: grafana` with `env` and `env_secrets`). That block is refused when the Contract loads, with a message naming the new fields.
+
+| Before | Now |
+|---|---|
+| `vendor: grafana` | Remove it. The integration's `name` is `grafana` |
+| `env: {GRAFANA_URL: ...}` | `url: ...` |
+| `env_secrets: {GRAFANA_SERVICE_ACCOUNT_TOKEN: grafana-token}` | `token_secret: grafana-token` |
+| `env: {GRAFANA_ORG_ID: "2"}` | `org_id: 2` |
+| `tools: {query_loki_logs: read, ...}` | `tools: [query_loki_logs, ...]`, or leave it out for all ten |
+| `probe: ...` | Remove it. Health reads the datasource list |
+
+- The tools keep their names. Their arguments are the Hub's own now: `datasource_uid`, `minutes`, `logql`, `query`.
+- The other tools `mcp-grafana` had are gone (see Known limits).
+
+### Known limits
+
+- **Only Loki and Tempo are read.** Not through Grafana any more: Prometheus (use the `prometheus` integration), dashboards, alert rules, Pyroscope profiles.
+- **A datasource of another logs or traces product** (VictoriaLogs, Jaeger) is not read.
+- **Checked on one Grafana:** version 13.2 with the Viewer role, Loki and Tempo from the demo's LGTM image. Grafana Cloud and older versions are not checked.
+- **Grafana with anonymous access on answers a wrong token as the anonymous user.** Health is then green with a bad token. That is Grafana's setting, not the Hub's.
+- **`query_loki_stats` leaves out the last few minutes.** Loki's index only knows what it has written to its store.
+- **Log patterns need Loki's pattern ingester.** Without it the tool says so.
+- **Two requests per read:** the datasource list, then the read. The list is not kept between calls.
+- **A link opens Explore only.** No dashboard or panel links.
+- **Two Contracts may name the same Grafana's token.** Nothing refuses it, as with Jira.
+- A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
+
 ## Vendor integrations
 
 Besides the builtins, a Contract can turn on a vendor MCP server that the Hub knows.
@@ -1217,22 +1364,22 @@ Besides the builtins, a Contract can turn on a vendor MCP server that the Hub kn
 
 ```yaml
 integrations:
-  - name: grafana             # its tools appear as grafana_<tool>
-    vendor: grafana           # an entry in the Hub's registry (src/squero/servers/vendors.py)
-    env: {GRAFANA_URL: https://grafana.acme.example}
-    env_secrets: {GRAFANA_SERVICE_ACCOUNT_TOKEN: grafana-token}   # names in secrets.sops.yaml
-    tools: {search_dashboards: read, query_prometheus: read}       # only these are visible
-    probe: {tool: search_dashboards, args: {query: ""}}            # optional health check
+  - name: azure               # its tools appear as azure_<tool>
+    vendor: azure             # an entry in the Hub's registry (src/squero/servers/vendors.py)
+    env: {AZURE_TENANT_ID: ..., AZURE_CLIENT_ID: ..., AZURE_SUBSCRIPTION_ID: ...}
+    env_secrets: {AZURE_CLIENT_SECRET: azure-client-secret}   # names in secrets.sops.yaml
+    tools: {monitor_metrics_query: read, resourcehealth_availability-status_get: read}
+    probe: {tool: subscription_list, args: {}}                # optional health check
 ```
 
 | Field | Example | What it does |
 |---|---|---|
-| `name` | `grafana` | Its tools appear as `grafana_<tool>` |
-| `vendor` | `grafana` | An entry in the Hub's registry (`src/squero/servers/vendors.py`) |
-| `env` | `{GRAFANA_URL: ...}` | Plain variables. Only the ones the registry entry lists are allowed |
-| `env_secrets` | `{GRAFANA_SERVICE_ACCOUNT_TOKEN: grafana-token}` | Variables whose values are names in `secrets.sops.yaml` |
-| `tools` | `{search_dashboards: read}` | The Hub's own list. Only these tools are visible. Each is `read` or `write` |
-| `probe` | `{tool: search_dashboards, args: {query: ""}}` | Optional health check |
+| `name` | `azure` | Its tools appear as `azure_<tool>` |
+| `vendor` | `azure` | An entry in the Hub's registry (`src/squero/servers/vendors.py`) |
+| `env` | `{AZURE_TENANT_ID: ...}` | Plain variables. Only the ones the registry entry lists are allowed |
+| `env_secrets` | `{AZURE_CLIENT_SECRET: azure-client-secret}` | Variables whose values are names in `secrets.sops.yaml` |
+| `tools` | `{monitor_metrics_query: read}` | The Hub's own list. Only these tools are visible. Each is `read` or `write` |
+| `probe` | `{tool: subscription_list, args: {}}` | Optional health check |
 
 ### Rules for every vendor
 
@@ -1287,39 +1434,9 @@ A vendor that lists nothing without its login is the exception:
 - Read the file before committing it: a signed-in tool list may name an org.
 - CI has no login, so it can't check this snapshot for drift. Run `--check` yourself.
 
-### The grafana vendor
-
-The registry's `grafana` vendor is [mcp-grafana](https://github.com/grafana/mcp-grafana), pinned in the Dockerfile.
-
-- It runs read-only: `--disable-write`, so every tool claims read-only.
-- It sends no usage statistics to Grafana Labs.
-- It offers only these tools: search, datasource, Prometheus, Loki, Tempo, Pyroscope, alerting, dashboard and navigation.
-- It does not offer the generic API, rendering or docs tools.
-
-It takes these variables:
-
-- `GRAFANA_URL`
-- `GRAFANA_SERVICE_ACCOUNT_TOKEN`
-- `GRAFANA_ORG_ID`
-
-Give it a service account with the **Viewer** role in that client's Grafana.
-
-List in `tools` what the agent should use. Examples:
-
-- `query_loki_stats`
-- `query_loki_patterns`, and `query_loki_logs`. Patterns come before raw logs.
-- `search_tempo_traces` and `get_tempo_trace`
-- `query_prometheus`
-- `search_dashboards`
-- `generate_deeplink`
-
-With `generate_deeplink` listed, Reports link their key evidence to Grafana.
-
-`src/squero/servers/snapshots/grafana.json` has every tool's name and arguments.
-
 ## Azure
 
-**Azure** is the second registry vendor, `azure`.
+**Azure** is a registry vendor, `azure`.
 
 - It is the official [Azure MCP server](https://github.com/microsoft/mcp), `azmcp`.
 - It is pinned in the Dockerfile, and verified against npm's integrity hash.
@@ -1390,7 +1507,7 @@ Known gaps under Reader:
 
 ## Google Cloud
 
-**Google Cloud** is the third registry vendor, `gcp`.
+**Google Cloud** is a registry vendor, `gcp`.
 
 It uses Google's own remote MCP servers:
 

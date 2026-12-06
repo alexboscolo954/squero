@@ -108,9 +108,6 @@ console-dev: ## Vite on 127.0.0.1:5173 against a local Hub (SQUERO_DEV_HUB, SQUE
 	cd console && npm ci --no-fund --no-audit && npm run dev
 
 snapshots: image ## vendors' tool schemas, from the pinned binaries in the image
-	docker run --rm squero:ci integrations snapshot grafana --out - \
-	  >src/squero/servers/snapshots/grafana.json.tmp
-	mv src/squero/servers/snapshots/grafana.json.tmp src/squero/servers/snapshots/grafana.json
 	docker run --rm squero:ci integrations snapshot azure --out - \
 	  >src/squero/servers/snapshots/azure.json.tmp
 	mv src/squero/servers/snapshots/azure.json.tmp src/squero/servers/snapshots/azure.json

@@ -674,7 +674,16 @@ def main(argv: list[str] | None = None) -> int:
 
     m = sub.add_parser("mcp", help="run one MCP server standalone (e.g. for Claude Code)")
     m.add_argument(
-        "server", choices=["kubernetes", "prometheus", "runbooks", "jira", "servicenow", "datadog"]
+        "server",
+        choices=[
+            "kubernetes",
+            "prometheus",
+            "runbooks",
+            "jira",
+            "servicenow",
+            "datadog",
+            "grafana",
+        ],
     )
     m.add_argument("--contract", required=True, help="serve this Contract's integration")
     m.add_argument("--transport", choices=["stdio", "http"], default="stdio")

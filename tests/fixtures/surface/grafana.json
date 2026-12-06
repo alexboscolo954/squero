@@ -1,0 +1,232 @@
+[
+  {
+    "name": "grafana_generate_deeplink",
+    "description": "A link that opens a query in this Contract's Grafana (Explore) over the\nlast `minutes`, for an Evidence's link: the uid of a loki or tempo datasource,\nand the LogQL or TraceQL you ran. For a Tempo datasource, a trace's id as the\nquery opens that trace. The answer is the URL alone.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "grafana_get_tempo_trace",
+    "description": "One trace of a Tempo datasource by its id, summarized: its root, its total\ntime, the span count per service, its 30 slowest spans (each with its parent's\nname, when it started after the trace began, and its attributes) and its error\nspans with what they say. A long span whose parent is as long is where the\ntime went.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "trace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "trace_id"
+      ]
+    }
+  },
+  {
+    "name": "grafana_list_datasources",
+    "description": "The datasources of this Contract's Grafana: each one's uid, name and type.\nThe other tools take a uid from here: a `loki` one for logs, a `tempo` one for\ntraces. `datasource_type` keeps one type; `name` keeps the names containing it.\nAt most 100.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_type": {
+          "default": "",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "grafana_list_loki_label_names",
+    "description": "The label names of the logs a Loki datasource took in the last `minutes`,\nsuch as service_name, namespace or pod. At most 200.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid"
+      ]
+    }
+  },
+  {
+    "name": "grafana_list_loki_label_values",
+    "description": "The values one label had in a Loki datasource in the last `minutes`: for\nservice_name, the services that logged. At most 200.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "label"
+      ]
+    }
+  },
+  {
+    "name": "grafana_list_tempo_attribute_values",
+    "description": "The values one trace attribute had in a Tempo datasource in the last\n`minutes`. `name` carries its scope: resource.service.name, span.http.route,\nspan.db.system. At most 200.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "grafana_query_loki_logs",
+    "description": "Log lines of the last `minutes` matching a LogQL query, newest first, each\nwith its stream's labels: {service_name=\"checkout\"} |= \"error\". At most 100\nlines. A metric query, such as\nsum by (level) (count_over_time({service_name=\"checkout\"}[5m])), gives its\nseries instead: at most 20, each one's points oldest first.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "logql": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "logql"
+      ]
+    }
+  },
+  {
+    "name": "grafana_query_loki_patterns",
+    "description": "The line patterns Loki detected in the last `minutes` for a stream selector\nsuch as {service_name=\"checkout\"} (no filters), with how many lines each has:\nthe 20 most frequent. <_> stands for the part that changes. Read this before\nraw lines.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "logql": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "logql"
+      ]
+    }
+  },
+  {
+    "name": "grafana_query_loki_stats",
+    "description": "How much a Loki stream selector matches in the last `minutes`: streams,\nchunks, entries and bytes, from Loki's index. `logql` is a selector only, such\nas {service_name=\"checkout\"}: no filters. An estimate, and it leaves out the\nlast few minutes, which Loki has not written to its store yet.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "logql": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "logql"
+      ]
+    }
+  },
+  {
+    "name": "grafana_search_tempo_traces",
+    "description": "Traces of the last `minutes` matching a TraceQL query in a Tempo\ndatasource: {resource.service.name=\"checkout\" && duration > 2s}, or\n{status = error}. Each trace's id, root, total time, span count per service,\nand up to 3 of the spans that matched. At most 20 traces: open one with\ngrafana_get_tempo_trace.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "datasource_uid": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "datasource_uid",
+        "query"
+      ]
+    }
+  }
+]
