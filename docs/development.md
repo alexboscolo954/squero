@@ -621,7 +621,20 @@ GRAFANA_TOKEN=<the key it printed> uv run python evals/record_grafana.py
 
 - Wait about ten minutes after the telemetry starts, so Loki has written chunks and its stats aren't zero.
 - **The replay gap stays:** each tool keeps one recorded result, matched on its datasource only. A link replays the same way.
-- **The evals have not been rerun on these recordings yet.** They cost money, so they wait for the owner's yes ([Phase 22](roadmap/phase-22.md#222-grafana)).
+
+The eval (2026-12-06), on `anthropic:claude-opus-5-5` at medium effort, three runs of both Scenarios ([`evals/results/2026-12-06`](../evals/results/2026-12-06)): **6 of 6 passed.**
+
+| Scenario | Run 1 | Run 2 | Run 3 | Budget |
+|---|---|---|---|---|
+| `grafana-log-patterns` | pass, 6 calls, 32 s | pass, 7 calls, 26 s | pass, 6 calls, 27 s | 12 calls |
+| `grafana-slow-traces` | pass, 7 calls, 27 s | pass, 11 calls, 29 s | pass, 9 calls, 30 s | 12 calls |
+
+- Every run named `dependency_failure`, and every Report kept exactly one Evidence link. No link was dropped, and no action was proposed.
+- `grafana-slow-traces` made two or three links a run and kept one.
+- Two calls failed in run 2 of `grafana-slow-traces`, and it still passed:
+  - `get_tempo_trace` on a second trace id. The recording holds one trace, so this is the replay gap, not the tool.
+  - `generate_deeplink` with both `logql` and `query`. The Loki tools take `logql` and the link takes `query`, and the model mixed them once. The schema refused it and the next call was right.
+- The result files don't hold token counts, so the spend isn't recorded here.
 
 ## What a triage looks like
 

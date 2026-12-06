@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 4 of 7 slices built (22.0, 22.1a, 22.1b and 22.2, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial, and 22.2's two evals for the owner's yes.
+**Status:** grilled 2026-12-06. 4 of 7 slices built (22.0, 22.1a, 22.1b and 22.2, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06).
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -13,7 +13,7 @@
 | [22.0](#220-the-decision) | The decision: ADR 0007, the terms, this page | ✅ done |
 | [22.1a](#221a-the-tool-surface-files) | Each Builtin's Tool surface as a committed file, and the test that compares it with the code | ✅ done |
 | [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
-| [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built; evals owed |
+| [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built |
 | [22.3](#223-google-cloud) | Google Cloud as a Builtin | Not built |
 | [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
 | [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
@@ -231,13 +231,16 @@ Said in the grill as built without asking:
 - All ten tools answered, and every refusal read as written.
 - Both of these were listed as unchecked in the grill.
 
-**Evals owed:** the two Grafana Scenarios, on the new recordings. Their tools' schemas, answers and guide changed. No other Scenario sees Grafana, and no other Builtin's Tool surface changed. A cost estimate and the owner's yes come first.
+**Evals (2026-12-06):** the two Grafana Scenarios on the new recordings, three runs on `anthropic:claude-opus-5-5` at medium effort: 6 of 6 passed ([results](../development.md#grafana-as-a-builtin-2026-12-06)).
+- 6 to 11 tool calls a run, against a budget of 12. Every Report kept one Evidence link.
+- Only these two ran: their tools' schemas, answers and guide changed. No other Scenario sees Grafana, and no other Builtin's Tool surface changed.
 
 **Known limits:**
 - **Only Loki and Tempo.** `mcp-grafana`'s other tools are gone with it: Prometheus through Grafana (the `prometheus` integration reads it), dashboards, alert rules, Pyroscope.
 - **Checked on one Grafana version, self-hosted.** Grafana Cloud and older versions are not checked.
 - **The Scenarios were recorded outside kind:** the same image, flags and telemetry, with Docker in a cloud container.
 - **Two requests per read:** the datasource list, then the read.
+- **`logql` and `query`:** the Loki tools name their query `logql`, and the link names it `query`. In one eval run the model sent both to the link, was refused, and corrected itself.
 - **A Grafana with anonymous access on** answers a wrong token as the anonymous user, so its Health can be green with a bad token.
 - **A Contract with a `vendor: grafana` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-grafana-vendor) has the table.
 - Grafana Alerting as an alert source (4.3d) is not a tool and didn't change.
@@ -276,5 +279,5 @@ Said in the grill as built without asking:
 ## Live checks and owed items
 
 - Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
-- Grafana (22.2): the two Scenarios again from the kind demo, and their eval (a cost estimate and the owner's yes first).
+- Grafana (22.2): done. The two Scenarios were recorded again from the demo's LGTM image, and their eval passed (2026-12-06).
 - Google Cloud (22.3) and Azure (22.4): each Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).
