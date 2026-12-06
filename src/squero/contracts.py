@@ -437,6 +437,66 @@ class Aws(Strict):
     secret_access_key_secret: str
 
 
+DatadogSite = Literal[
+    "datadoghq.com",
+    "us3.datadoghq.com",
+    "us5.datadoghq.com",
+    "datadoghq.eu",
+    "ap1.datadoghq.com",
+    "ap2.datadoghq.com",
+    "uk1.datadoghq.com",
+]
+DatadogTool = Literal[
+    "search_monitors",
+    "search_logs",
+    "aggregate_logs",
+    "query_metrics",
+    "search_metrics",
+    "search_spans",
+    "aggregate_spans",
+    "search_events",
+]
+
+
+class Datadog(Strict):
+    """The Contract's Datadog organization, read-only (slice 22.1b): monitors, logs,
+    metrics, traces and events as Evidence. A Builtin over Datadog's API (ADR 0007),
+    with one access token."""
+
+    name: Literal["datadog"]
+    site: DatadogSite  # the token goes to api.<site> and nowhere else
+    token_secret: str  # an access token (a service account's is best), sent as a Bearer header
+    # fewer tools than all eight; search_monitors stays: the Health check reads it
+    tools: list[DatadogTool] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_token(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        if {"api_key_secret", "app_key_secret", "application_key_secret"} & set(data):
+            raise ValueError(
+                "Datadog's API key and application key aren't used: create one access "
+                "token with read scopes only and name its secret in `token_secret`"
+            )
+        if {"vendor", "env", "env_secrets"} & set(data):
+            raise ValueError(
+                "datadog is a Builtin, not a vendor's MCP server (ADR 0007): its fields "
+                "are `site`, `token_secret` and the optional `tools`"
+            )
+        return data
+
+    @model_validator(mode="after")
+    def _keeps_its_health_check(self) -> "Datadog":
+        if self.tools is None:
+            return self
+        if len(set(self.tools)) != len(self.tools):
+            raise ValueError("tools: a tool is listed twice")
+        if "search_monitors" not in self.tools:
+            raise ValueError("tools must keep search_monitors: the Health check reads it")
+        return self
+
+
 class Runbooks(Strict):
     name: Literal["runbooks"]  # reads <contract dir>/runbooks
 
@@ -521,6 +581,7 @@ BUILTINS = (
     "jira",
     "servicenow",
     "aws",
+    "datadog",
     "incidents",
     "sizing",
 )
@@ -538,6 +599,7 @@ Integration = Annotated[
     | Annotated[Jira, Tag("jira")]
     | Annotated[ServiceNow, Tag("servicenow")]
     | Annotated[Aws, Tag("aws")]
+    | Annotated[Datadog, Tag("datadog")]
     | Annotated[Incidents, Tag("incidents")]
     | Annotated[Sizings, Tag("sizing")]
     | Annotated[Vendor, Tag("vendor")],
