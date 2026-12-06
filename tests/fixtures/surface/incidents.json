@@ -1,0 +1,46 @@
+[
+  {
+    "name": "incidents_read",
+    "description": "One past Report in full, with what the Operator did about it: the actions\napproved or rejected (and why), what ran, and its Jira issue.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "incidents_search",
+    "description": "Past Reports of this Contract matching any of the keywords (a workload,\nan error, a symptom), best match first. Read one with incidents_read.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keywords": {
+          "type": "string"
+        },
+        "days": {
+          "default": 90,
+          "maximum": 365,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 5,
+          "maximum": 10,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "keywords"
+      ]
+    }
+  }
+]

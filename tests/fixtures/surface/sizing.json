@@ -1,0 +1,41 @@
+[
+  {
+    "name": "sizing_for_workload",
+    "description": "The Hub's Sizing of one Workload, per container: requests and limits now,\nwhat they should be (CPU from its weighted p95, memory from its peak, with\nheadroom), its risks and waste, and a suggested memory request and limit\nafter an OOM kill. name: the Workload or one of its pods (from the alert).\nkind (Deployment, StatefulSet, ...) only when two Workloads share a name.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cluster": {
+          "description": "Which cluster; use the alert's cluster label. One of: kind (namespaces: ['shop'])",
+          "enum": [
+            "kind"
+          ],
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "cluster",
+        "namespace",
+        "name"
+      ]
+    }
+  }
+]

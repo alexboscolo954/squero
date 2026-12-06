@@ -1,0 +1,78 @@
+[
+  {
+    "name": "prometheus_active_alerts",
+    "description": "Alerts currently firing or pending in Prometheus: what else is going on?",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cluster": {
+          "description": "Which cluster's Prometheus; use the alert's cluster label. One of: kind",
+          "enum": [
+            "kind"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "cluster"
+      ]
+    }
+  },
+  {
+    "name": "prometheus_query",
+    "description": "Instant PromQL query (current value). Examples:\nkube_pod_container_status_restarts_total{namespace=\"shop\"}\nsum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"shop\"}[5m]))",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cluster": {
+          "description": "Which cluster's Prometheus; use the alert's cluster label. One of: kind",
+          "enum": [
+            "kind"
+          ],
+          "type": "string"
+        },
+        "promql": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cluster",
+        "promql"
+      ]
+    }
+  },
+  {
+    "name": "prometheus_query_range",
+    "description": "PromQL over the last N minutes, summarized per series as first/last/min/max.\nUse it to see when something started and whether it is getting worse.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cluster": {
+          "description": "Which cluster's Prometheus; use the alert's cluster label. One of: kind",
+          "enum": [
+            "kind"
+          ],
+          "type": "string"
+        },
+        "promql": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "step": {
+          "default": "1m",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cluster",
+        "promql"
+      ]
+    }
+  }
+]

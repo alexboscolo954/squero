@@ -13,11 +13,11 @@ This page says where the project is and what comes next. Each phase has its own 
 - **Phase 19 (Integrations breadth):** built, with live checks owed: 9 slices (19.1a to 19.1c, 19.2, 19.3, 19.4, 19.5a, 19.5b, 19.6a). 19.6b (Datadog) was superseded by 22.1. New Relic moved to Deferred.
 - **Phase 20 (JVM, Spark and batch):** not grilled yet.
 - **Phase 21 (Console design):** 21.1 to 21.4 in 0.64.0, 21.5 in 0.65.0 (2026-11-22); 21.6 (the page pattern on every page) in 0.66.0 (2026-11-22).
-- **Phase 22 (Integrations as the Hub's own code):** grilled 2026-12-06; 22.0 (the decision, [ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)) done. Every Vendor server becomes a Builtin.
+- **Phase 22 (Integrations as the Hub's own code):** grilled 2026-12-06; 22.0 (the decision, [ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)) and 22.1a (each Builtin's Tool surface as a committed file, checked by a test) done. Every Vendor server becomes a Builtin.
 
 ## Next
 
-1. **22.1:** Datadog as a Builtin, the first Integration of [Phase 22](roadmap/phase-22.md), in place of 19.6b. Its code and unit tests don't wait for the owner's 14-day Datadog trial; its fixtures, live read, Scenario and eval do. Then 22.2 (Grafana), 22.3 (Google Cloud), 22.4 (Azure) and 22.5 (the registry and the snapshots deleted).
+1. **22.1b:** Datadog as a Builtin, the first Integration of [Phase 22](roadmap/phase-22.md), in place of 19.6b. Its code and unit tests don't wait for the owner's 14-day Datadog trial; its fixtures, live read, Scenario and eval do. Then 22.2 (Grafana), 22.3 (Google Cloud), 22.4 (Azure) and 22.5 (the registry and the snapshots deleted).
 2. The paid GPU check when the quota allows, and the phase's done-when on real GPUs (see [Phase 17](roadmap/phase-17.md)).
 
 ## Live checks still owed
@@ -30,7 +30,7 @@ This page says where the project is and what comes next. Each phase has its own 
 | PagerDuty's webhook, alerts and note | 19.2 | The owner's free PagerDuty account; for the webhook, Caddy on the mini PC with the owner's OK |
 | The Client report in Teams and in Google Chat | 19.4 | A Microsoft 365 account with Workflows, or a Google Workspace one |
 | ServiceNow's past incidents and a filed incident, then a recorded Scenario and its eval | 19.5a, 19.5b | The owner's free Personal Developer Instance; for the eval, a cost estimate and the owner's yes |
-| Datadog: fixtures from real answers, a live read, then a recorded Scenario and its eval | 22.1 | The owner's 14-day Datadog trial; for the eval, a cost estimate and the owner's yes |
+| Datadog: fixtures from real answers, a live read, then a recorded Scenario and its eval | 22.1b | The owner's 14-day Datadog trial; for the eval, a cost estimate and the owner's yes |
 | Spot list prices on GCP | 16.4a | Left for later by the Operator (procedure in the slice) |
 | A Weekly profile's Backtest | 14.4 | Four stored weeks on the lab (12 December if it runs without gaps) |
 | The Monday steps of the Need reads (08:00 and 09:00 UTC) | 14.1a | Still to look at |
@@ -67,7 +67,7 @@ This page says where the project is and what comes next. Each phase has its own 
 | [19](roadmap/phase-19.md) | Integrations breadth | ✅ built; live checks owed (19.6b superseded by 22.1) |
 | [20](roadmap/phase-20.md) | JVM, Spark and batch | ⏳ grill before building |
 | [21](roadmap/phase-21.md) | Console design: sidebar, Overview, ScaleOps-style pages | ✅ done (0.64.0, 0.65.0, 0.66.0) |
-| [22](roadmap/phase-22.md) | Integrations as the Hub's own code: every Vendor server becomes a Builtin | 🔨 1 of 6 slices (22.0) |
+| [22](roadmap/phase-22.md) | Integrations as the Hub's own code: every Vendor server becomes a Builtin | 🔨 2 of 7 slices (22.0, 22.1a) |
 
 Releases and dates for every version: [releases](roadmap/releases.md). Decisions that shaped the whole project: [decisions](roadmap/decisions.md).
 
@@ -78,7 +78,7 @@ A slice is one commit-sized change, about one working session (1 to 3 hours).
 1. **Glossary first.** New terms go in `CONTEXT.md` before code. Add an ADR only when the decision is hard to reverse, would surprise a reader, and came from a real trade-off.
 2. **Tests for every branch of new logic.** Mutation-check each new test: remove the logic, and the test must fail.
 3. **An isolation test** for anything that stores, reads or sends Contract data. It uses the two demo Contracts and proves Contract A's data never reaches Contract B, whether in prompts, tools, storage or notifications.
-4. **Rerun the real eval suite** when anything the model sees changes: the prompt, tool names, descriptions or schemas, or the Report schema. Commit the results under `evals/results/`. No Scenario may regress.
+4. **Rerun the real eval suite** when anything the model sees changes: the prompt, tool names, descriptions or schemas, or the Report schema. Commit the results under `evals/results/`. No Scenario may regress. A Builtin's tools changing shows as a diff in its Tool surface file (`make surface`), and a test fails until the file is committed.
 5. **Keep lint and the full suite green.** Update the docs (`docs/*.md`) and the config table.
 6. **Write a one-line commit subject.** CI must be green before moving on.
 
