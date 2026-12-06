@@ -16,14 +16,14 @@ import yaml
 from fastapi.testclient import TestClient
 from fastmcp import Client
 from langchain.mcp import MCPAdapter
-from pydantic import Field, SecretStr
+from pydantic import SecretStr
 
 from squero import agent, cli, contracts, evals
 from squero.api import create_app
 from squero.config import Settings
 from squero.models import Investigation, TriageReport
-from squero.servers import kubernetes, vendors
-from tests.conftest import REPORT, ScriptedModel, call, scripted
+from squero.servers import vendors
+from tests.conftest import REPORT, call, scripted
 from tests.test_agent import ALERT, LIST, fixture_spec, vendor_contract
 from tests.test_console import OPERATOR, VIEW
 
@@ -313,9 +313,9 @@ def test_health_checks_a_vendor_starts_and_offers_its_listed_tools(
 def test_a_scenario_vendor_needs_its_vendor_and_a_snapshot(snapshots: Path) -> None:
     """A vendor saved by name only (a draft from before 4.2) can't say which vendor's
     snapshot to use; a vendor with no snapshot has no tools to offer."""
-    with pytest.raises(ValueError, match="can't replay integration 'grafana': a vendor needs"):
+    with pytest.raises(ValueError, match="can't replay integration 'obs': a vendor needs"):
         evals.scenario_contract(
-            "", False, [Path("no-runbooks")], {"kind": ["demo"]}, ["kubernetes", "grafana"]
+            "", False, [Path("no-runbooks")], {"kind": ["demo"]}, ["kubernetes", "obs"]
         )
     (snapshots / "fixture.json").unlink()
     vendor = {"name": "x", "vendor": "fixture", "tools": {"peek": "read"}}
@@ -344,8 +344,8 @@ def test_a_contract_sets_only_the_variables_its_vendor_lists(
 
 
 def test_a_registry_command_must_be_an_absolute_path() -> None:
-    with pytest.raises(ValueError, match="absolute path: 'mcp-grafana'"):
-        vendors.Spec(("mcp-grafana",), frozenset())
+    with pytest.raises(ValueError, match="absolute path: 'azmcp'"):
+        vendors.Spec(("azmcp",), frozenset())
 
 
 @pytest.mark.anyio
@@ -355,45 +355,6 @@ async def test_a_snapshot_tool_reached_without_a_recording_fails_loudly(snapshot
     assert result.is_error and "peek is a snapshot" in result.content[0].text
 
 
-def test_the_grafana_vendor_only_reads_and_never_reports_usage() -> None:
-    """The registry's flags, and the snapshot proving they held when it was taken:
-    every tool claims read-only (so a missing --disable-write shows as drift)."""
-    command = vendors.VENDORS["grafana"].command
-    assert "--disable-write" in command and "--usage-stats=disabled" in command
-    enabled = next(a for a in command if a.startswith("--enabled-tools=")).split("=")[1]
-    assert not {"api", "rendering", "docs", "admin"} & set(enabled.split(","))
-    snapshot = json.loads((vendors.SNAPSHOTS / "grafana.json").read_text())
-    assert {"query_loki_patterns", "search_tempo_traces", "query_prometheus"} <= {
-        t["name"] for t in snapshot
-    }
-    assert all(t["annotations"]["readOnlyHint"] is True for t in snapshot)
-
-
-@pytest.mark.anyio
-async def test_a_grafana_scenario_replays_without_the_binary(settings: Settings) -> None:
-    """The real snapshot's schemas work for replay: tools, validation, no approval."""
-    tools = {"query_loki_patterns": "read", "search_tempo_traces": "read"}
-    vendor = {"name": "grafana", "vendor": "grafana", "tools": tools}
-    contract = evals.scenario_contract("", False, [Path("no-runbooks")], {}, [vendor])
-    patterns = [{"pattern": "<_> connection refused <_>", "totalCount": 412}]
-    toolbox = evals.replay_server(contract, settings, {"grafana_query_loki_patterns": patterns})
-    async with MCPAdapter(toolbox.mcp) as adapter:
-        loaded = await agent.load_tools(adapter, toolbox.access)
-    assert {t.name for t in loaded} == {
-        "grafana_query_loki_patterns",
-        "grafana_search_tempo_traces",
-    }
-    assert agent.gated(loaded, toolbox.access) == set()
-    async with Client(toolbox.mcp) as client:
-        args = {"datasourceUid": "loki", "logql": '{app="checkout"}'}
-        ok = await client.call_tool("grafana_query_loki_patterns", args)
-        bad = await client.call_tool(
-            "grafana_query_loki_patterns", {"logql": 7}, raise_on_error=False
-        )
-    assert json.loads(ok.content[0].text) == patterns
-    assert bad.is_error and "Input validation error" in bad.content[0].text
-
-
 def test_snapshot_out_dash_prints_only_the_snapshot(
     snapshots: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -401,44 +362,6 @@ def test_snapshot_out_dash_prints_only_the_snapshot(
     capfd.readouterr()
     assert cli.main(["integrations", "snapshot", "fixture", "--out", "-"]) == 0
     assert capfd.readouterr().out == (SNAPSHOTS / "fixture.json").read_text()
-
-
-class Seeing(ScriptedModel):
-    """A scripted model that keeps the messages it was given."""
-
-    seen: list[Any] = Field(default_factory=list)
-
-    def _generate(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
-        self.seen.append(messages)
-        return super()._generate(messages, *args, **kwargs)
-
-
-@pytest.mark.anyio
-async def test_the_grafana_guide_reaches_the_model_only_with_grafana(
-    settings: Settings, snapshots: Path
-) -> None:
-    """A vendor's guide is added under the Contract's own name for it; without one
-    the prompt is the base plus the kubernetes guide only, so the Kubernetes Scenarios
-    see no Grafana text."""
-    vendor = {"name": "obs", "vendor": "grafana", "tools": {"query_loki_patterns": "read"}}
-    with_grafana = evals.scenario_contract("", False, [Path("no-runbooks")], {}, [vendor])
-    k8s_only = evals.scenario_contract("shop", False, [Path("no-runbooks")])
-
-    async def system(contract: contracts.Contract) -> str:
-        model = Seeing(messages=iter([call("TriageReport", "r", **REPORT)]))
-        toolbox = evals.replay_server(contract, settings, {})
-        async with agent.open_agent(settings, toolbox, model) as a:
-            await agent.start(a, ALERT, "g")
-        return str(model.seen[0][0].content)
-
-    k8s_guide = kubernetes.GUIDE.format(name="kubernetes")
-    assert await system(k8s_only) == agent.SYSTEM_PROMPT + "\n" + k8s_guide
-    text = await system(with_grafana)
-    assert text.startswith(agent.SYSTEM_PROMPT)
-    assert "obs_query_loki_patterns" in text and "grafana_" not in text
-    toolbox = evals.replay_server(with_grafana, settings, {})
-    assert agent.prompt("question", toolbox).startswith(agent.QUESTION_PROMPT)
-    assert "obs_search_tempo_traces" in agent.prompt("question", toolbox)
 
 
 LINK = "https://grafana.acme.example/explore?panes=%7B%22a%22%7D&schemaVersion=1"
@@ -525,20 +448,6 @@ async def test_an_approved_link_tool_records_both_the_action_and_the_link(
         outcome = await agent.resume(a, "w", [{"type": "approve"}])
     assert outcome.executed_actions == [f"x_deeplink {{}}: {LINK}"]
     assert outcome.report is not None and outcome.report.evidence[0].link == LINK
-
-
-def test_deeplinks_count_only_when_the_contract_lists_them(settings: Settings) -> None:
-    def toolbox(tools: dict[str, str]) -> agent.Toolbox:
-        vendor = {"name": "obs", "vendor": "grafana", "tools": tools}
-        c = evals.scenario_contract("", False, [Path("no-runbooks")], {}, [vendor])
-        return evals.replay_server(c, settings, {})
-
-    listed = toolbox({"query_loki_patterns": "read", "generate_deeplink": "read"})
-    assert listed.link_tools == {"obs_generate_deeplink"}
-    assert "obs_generate_deeplink" in agent.prompt("triage", listed)
-    unlisted = toolbox({"query_loki_patterns": "read"})
-    assert unlisted.link_tools == set()
-    assert "generate_deeplink" not in agent.prompt("triage", unlisted)
 
 
 def test_a_scenario_can_require_a_link() -> None:

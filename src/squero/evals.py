@@ -27,7 +27,7 @@ from pydantic import SecretStr
 
 from squero import agent, contracts, masking, teachings
 from squero.config import Settings
-from squero.contracts import Contract, Datadog, Integration, Vendor
+from squero.contracts import Contract, Datadog, Grafana, Integration, Vendor
 from squero.models import AlertGroup, Investigation
 from squero.safety import redact, redact_strings
 from squero.servers import vendors
@@ -118,6 +118,9 @@ def scenario_contract(
             # the Builtin with fewer tools than all: placeholder, never reached
             site = {"site": "datadoghq.com", "token_secret": "replay"}
             built.append({"name": "datadog", "tools": name["tools"], **site})
+        elif isinstance(name, dict) and name.get("name") == "grafana":
+            # the same for Grafana; a vendor block from before 22.2 is refused by name
+            built.append({"url": "https://replay.invalid", "token_secret": "replay"} | name)
         elif isinstance(name, dict):  # a vendor
             v = {k: name[k] for k in ("name", "vendor", "tools")} | {"env": name.get("env", {})}
             if spec := vendors.VENDORS.get(name["vendor"]):  # an unknown one: build says so
@@ -159,6 +162,8 @@ def scenario_contract(
             )
         elif name == "datadog":  # placeholder: never reached
             built.append({"name": name, "site": "datadoghq.com", "token_secret": "replay"})
+        elif name == "grafana":  # placeholder: never reached
+            built.append({"name": name, "url": "https://replay.invalid", "token_secret": "replay"})
         elif name in ("incidents", "sizing"):  # answered from the recording
             built.append({"name": name})
         elif name == "runbooks":
@@ -458,7 +463,7 @@ def integration(i: Integration) -> str | dict[str, Any]:
         return {"name": i.name, "vendor": i.vendor, "tools": dict(i.tools)} | (
             {"env": env} if env else {}
         )
-    if isinstance(i, Datadog) and i.tools is not None:  # replay offers the same tools
+    if isinstance(i, Datadog | Grafana) and i.tools is not None:  # replay offers the same tools
         return {"name": i.name, "tools": list(i.tools)}
     return i.name
 

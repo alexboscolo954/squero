@@ -1,50 +1,42 @@
-"""Record the Grafana Scenarios from the kind demo's LGTM stack (`make lgtm`).
+"""Record the Grafana Scenarios from the demo's LGTM stack: in kind (`make lgtm`), or
+its image alone with Docker and demo/telemetry.py beside it (docs/development.md).
 
     kubectl --context kind-squero -n observability port-forward svc/lgtm 13000:3000 &
-    uv run python evals/record_grafana.py /path/to/mcp-grafana [http://localhost:13000]
+    GRAFANA_TOKEN=<a Viewer service account's token> \\
+      uv run python evals/record_grafana.py [http://localhost:13000]
 
-The binary must be the version the Dockerfile pins, built for this machine; it
-runs with the registry's own flags. Every call goes through the Hub's real path
-(build_mcp: proxy, env allowlist, grafana_* names), so the recording lines up with
-replay. Each tool keeps one result, matched on its datasource only: free-form
-LogQL, TraceQL and time ranges still find it, a wrong datasource doesn't.
+Every call goes through the Hub's real path (build_mcp: the grafana Builtin, its
+grafana_* names, the Contract's token), so the recording lines up with replay. Each
+tool keeps one result, matched on its datasource only: free-form LogQL, TraceQL and
+time ranges still find it, a wrong datasource doesn't. docs/development.md says how
+to make the service account on the demo stack.
 """
 
 import asyncio
-import json
-import re
-import subprocess
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
 from fastmcp import Client
+from pydantic import SecretStr
 
 from squero import agent, contracts
 from squero.config import Settings
-from squero.servers import vendors
 
 OUT = Path(__file__).parent / "scenarios"
-PINNED = re.search(
-    r"MCP_GRAFANA_VERSION=(\S+)", (Path(__file__).parent.parent / "Dockerfile").read_text()
-)
 
-LOGS = {
-    "list_datasources": "read",
-    "list_loki_label_names": "read",
-    "list_loki_label_values": "read",
-    "query_loki_stats": "read",
-    "query_loki_patterns": "read",
-    "query_loki_logs": "read",
-    "generate_deeplink": "read",
-}
-TRACES = {
-    **LOGS,
-    "search_tempo_traces": "read",
-    "get_tempo_trace": "read",
-    "list_tempo_attribute_values": "read",
-}
+LOGS = [
+    "list_datasources",
+    "list_loki_label_names",
+    "list_loki_label_values",
+    "query_loki_stats",
+    "query_loki_patterns",
+    "query_loki_logs",
+    "generate_deeplink",
+]
+TRACES = [*LOGS, "search_tempo_traces", "get_tempo_trace", "list_tempo_attribute_values"]
 
 
 def alert(name: str, service: str, summary: str) -> dict[str, Any]:
@@ -61,30 +53,15 @@ def result(r: Any) -> Any:
     if r.is_error:
         return {"error": r.content[0].text}
     data = r.structured_content
-    if isinstance(data, dict) and set(data) == {"result"}:
-        return data["result"]
-    if data is not None:
-        return data
-    text = r.content[0].text
-    try:
-        return json.loads(text)
-    except ValueError:
-        return text
+    return data["result"] if set(data) == {"result"} else data
 
 
-def check_version(binary: str) -> None:
-    run = subprocess.run([binary, "-version"], capture_output=True, text=True)  # noqa: S603
-    assert PINNED and run.stdout.strip() == PINNED[1], f"{binary}: {run.stdout}, pinned {PINNED}"
-
-
-async def record(binary: str, url: str) -> None:
-    vendors.VENDORS["grafana"] = vendors.Spec(
-        (binary, *vendors.VENDORS["grafana"].command[1:]),
-        vendors.VENDORS["grafana"].env,
-        vendors.VENDORS["grafana"].guide,
+async def record(url: str, token: str) -> None:
+    grafana = {"name": "grafana", "url": url, "token_secret": "grafana-token"}
+    c = contracts.build(
+        {"id": "record", "name": "Record", "integrations": [grafana]},
+        secrets={"grafana-token": SecretStr(token)},
     )
-    grafana = {"name": "grafana", "vendor": "grafana", "env": {"GRAFANA_URL": url}, "tools": TRACES}
-    c = contracts.build({"id": "record", "name": "Record", "integrations": [grafana]})
     toolbox = agent.build_mcp(c, Settings())
 
     async with Client(toolbox.mcp) as client:
@@ -93,7 +70,7 @@ async def record(binary: str, url: str) -> None:
             tools: dict[str, list[Any]], tool: str, keys: tuple[str, ...] = (), **args: Any
         ) -> Any:
             got = result(await client.call_tool(f"grafana_{tool}", args, raise_on_error=False))
-            match = {k: v for k, v in args.items() if k in ("datasourceUid", *keys)}
+            match = {k: v for k, v in args.items() if k in ("datasource_uid", *keys)}
             tools.setdefault(f"grafana_{tool}", []).append({"match": match, "result": got})
             return got
 
@@ -101,21 +78,15 @@ async def record(binary: str, url: str) -> None:
             sources = await call(tools, "list_datasources")
             uid = {d["type"]: d["uid"] for d in sources["datasources"]}
             loki = uid["loki"]
-            await call(tools, "list_loki_label_names", datasourceUid=loki)
-            await call(
-                tools, "list_loki_label_values", datasourceUid=loki, labelName="service_name"
-            )
+            await call(tools, "list_loki_label_names", datasource_uid=loki)
+            await call(tools, "list_loki_label_values", datasource_uid=loki, label="service_name")
             selector = f'{{service_name="{service}"}}'
-            await call(tools, "query_loki_stats", datasourceUid=loki, logql=selector)
-            await call(tools, "query_loki_patterns", datasourceUid=loki, logql=selector)
-            await call(tools, "query_loki_logs", datasourceUid=loki, logql=selector, limit=50)
-            await deeplink(tools, loki, {"refId": "A", "expr": selector})
+            await call(tools, "query_loki_stats", datasource_uid=loki, logql=selector)
+            await call(tools, "query_loki_patterns", datasource_uid=loki, logql=selector)
+            await call(tools, "query_loki_logs", datasource_uid=loki, logql=selector, limit=50)
+            # One Explore link per datasource: replay serves it for any query there.
+            await call(tools, "generate_deeplink", datasource_uid=loki, query=selector)
             return loki, uid["tempo"]
-
-        async def deeplink(tools: dict[str, list[Any]], uid: str, query: dict[str, str]) -> None:
-            """One explore link per datasource: replay serves it for any query there."""
-            args = {"datasourceUid": uid, "queries": [query], "timeRange": {"from": "now-1h"}}
-            await call(tools, "generate_deeplink", resourceType="explore", **args)
 
         logs: dict[str, list[Any]] = {}
         await common(logs, "payments")
@@ -123,20 +94,27 @@ async def record(binary: str, url: str) -> None:
         traces: dict[str, list[Any]] = {}
         _, tempo = await common(traces, "storefront")
         query = '{resource.service.name="storefront" && duration > 2s}'
-        found = await call(traces, "search_tempo_traces", datasourceUid=tempo, query=query)
+        found = await call(traces, "search_tempo_traces", datasource_uid=tempo, query=query)
         await call(
-            traces, "list_tempo_attribute_values", datasourceUid=tempo, name="resource.service.name"
+            traces,
+            "list_tempo_attribute_values",
+            datasource_uid=tempo,
+            name="resource.service.name",
         )
-        await deeplink(traces, tempo, {"refId": "A", "queryType": "traceql", "query": query})
+        await call(traces, "generate_deeplink", datasource_uid=tempo, query=query)
         for t in found["traces"][:5]:
             await call(
-                traces, "get_tempo_trace", ("trace_id",), datasourceUid=tempo, trace_id=t["traceID"]
+                traces,
+                "get_tempo_trace",
+                ("trace_id",),
+                datasource_uid=tempo,
+                trace_id=t["trace_id"],
             )
 
     write(
         "grafana-log-patterns",
         "A Contract with Grafana only: payments charges fail, and only the logs say why, "
-        "among noisier lines. Recorded from the kind demo's LGTM stack (make lgtm).",
+        "among noisier lines. Recorded from the demo's LGTM stack (demo/lgtm.yaml).",
         alert(
             "PaymentsHighErrorRate",
             "payments",
@@ -154,7 +132,7 @@ async def record(binary: str, url: str) -> None:
     write(
         "grafana-slow-traces",
         "A Contract with Grafana only: product pages are slow, the logs say only that, and "
-        "the traces show which span takes the time. Recorded from the kind demo (make lgtm).",
+        "the traces show which span takes the time. Recorded from the demo's LGTM stack.",
         alert(
             "StorefrontHighLatency",
             "storefront",
@@ -176,13 +154,13 @@ def write(
     description: str,
     alert: dict[str, Any],
     expect: dict[str, Any],
-    allowed: dict[str, str],
+    allowed: list[str],
     tools: dict[str, list[Any]],
 ) -> None:
     body = {
         "description": description,
         "clusters": {},
-        "integrations": [{"name": "grafana", "vendor": "grafana", "tools": allowed}],
+        "integrations": [{"name": "grafana", "tools": allowed}],
         "alert": alert,
         "expect": expect,
         "tools": tools,
@@ -193,5 +171,7 @@ def write(
 
 
 if __name__ == "__main__":
-    check_version(sys.argv[1])
-    asyncio.run(record(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "http://localhost:13000"))
+    if not os.environ.get("GRAFANA_TOKEN"):
+        sys.exit("set GRAFANA_TOKEN: a Viewer service account's token for that Grafana")
+    address = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:13000"
+    asyncio.run(record(address, os.environ["GRAFANA_TOKEN"]))

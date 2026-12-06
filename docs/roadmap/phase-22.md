@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 3 of 7 slices built (22.0, 22.1a and 22.1b, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial.
+**Status:** grilled 2026-12-06. 4 of 7 slices built (22.0, 22.1a, 22.1b and 22.2, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial, and 22.2's two evals for the owner's yes.
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -13,7 +13,7 @@
 | [22.0](#220-the-decision) | The decision: ADR 0007, the terms, this page | ✅ done |
 | [22.1a](#221a-the-tool-surface-files) | Each Builtin's Tool surface as a committed file, and the test that compares it with the code | ✅ done |
 | [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
-| [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | Not built |
+| [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built; evals owed |
 | [22.3](#223-google-cloud) | Google Cloud as a Builtin | Not built |
 | [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
 | [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
@@ -172,14 +172,75 @@ Two slices. 22.1a gives every Builtin that exists its Tool surface file, so Data
 
 ## 22.2 Grafana
 
-**What:** a `grafana` Builtin over Grafana's HTTP API. Loki, Tempo and Prometheus are reached through Grafana's datasource proxy, with the Contract's one service account token.
+**What:** a `grafana` Builtin over Grafana's HTTP API, in place of the `grafana` vendor (`mcp-grafana`). Loki's logs and Tempo's traces are read through Grafana's datasource proxy with the Contract's one service account token. A Report's links to Grafana are built by the Hub.
 
-**Planned:**
-- The tools the two Scenarios use (datasources, Loki labels, stats, patterns and logs, Tempo search and trace), with their names kept.
-- **The link** is built by the Hub from the Contract's Grafana URL, behind the same link-tool rule as today.
-- Both Scenarios recorded again from the kind demo's LGTM stack (`make lgtm`), which is free.
-- `mcp-grafana` leaves the Dockerfile.
-- Grafana Alerting as an alert source (4.3d) is not a tool and doesn't change.
+**Decided (grill, 2026-12-06, six decisions, all as recommended):**
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | The ten tools the two Scenarios use, with their names kept: `list_datasources`, three for Loki's labels and stats, `query_loki_patterns`, `query_loki_logs`, `search_tempo_traces`, `get_tempo_trace`, `list_tempo_attribute_values`, `generate_deeplink` | A Builtin starts with what a Scenario uses (ADR 0007). Guides, Teachings and past Reports name these tools |
+| 2 | Loki and Tempo through Grafana's datasource proxy, with the one token. A datasource's uid counts only if Grafana's own list has it, of the type the tool reads | One credential per Contract, and the Hub never holds a datasource's address or login |
+| 3 | `url` is `https://` only. Plain `http://` only for `localhost` and `127.0.0.1` | The token travels with every request. The demo's port-forward still works |
+| 4 | `generate_deeplink` stays, as the Hub's own Link tool | The Operator opens what the agent saw. The link-tool rule already keeps every other URL out |
+| 5 | `get_tempo_trace` returns a summary: root, total time, the 30 slowest spans with their attributes, every error span | A whole trace can be thousands of spans. The slow span and the error are the Evidence |
+| 6 | One slice | The Builtin, the vendor's removal and the recordings can't ship apart: a Scenario names the tools |
+
+Said in the grill as built without asking:
+
+| What | Value |
+|---|---|
+| The block | `name: grafana`, `url`, `token_secret`, optional `org_id`, optional `tools` |
+| Health | One read of the datasource list. A `tools` list must keep `list_datasources` |
+| How far back | `minutes`, capped at 7 days |
+| Log lines | 50 by default, 100 at most, each cut at 1,000 characters |
+| Patterns, traces | The 20 most frequent patterns, 20 traces |
+| Patterns without Loki's pattern ingester | The tool says so |
+| An error | One line, cut at 200 characters, never the token. No redirect followed |
+| A link | Only to the Contract's own Grafana |
+| The `vendor: grafana` block | Refused at load, naming the new fields |
+
+**Built without asking, beyond that list:**
+- **A LogQL metric query is read too.** `query_loki_logs` gives its series: at most 20, each with its newest 300 points.
+- **Error spans are bounded:** 50, with the rest counted. Decision 5 said every one; a trace of thousands of failed spans would not fit.
+- **A span in a summary** has its parent's name, when it started after the trace began, and up to 20 attributes. An error span adds its status message and up to 5 events.
+- **A name that goes into a path** (a label, a trace attribute, a trace id) is checked for its form and sent as one path segment. A datasource's uid too.
+- **Every request is a GET.** Grafana's proxy takes the reads the tools need as GETs.
+- **A link's time range is fixed** when it is built, so it shows the same data later. It opens Explore, for a Loki or a Tempo datasource; a trace's id opens that trace.
+- **A missing trace and a missing pattern ingester have their own messages.** Both are a 404 from behind the proxy.
+- **No answer in 30 seconds** says to narrow the query, not only that Grafana is unreachable.
+- **`list_datasources`** gives uid, name and type only, and can keep one type or the names containing a text. At most 100.
+- **Grafana's host counts as the Contract's own** in the check that shared Runbooks name no client.
+- **The registry's link list is deleted** (`Spec.links`): no vendor has a Link tool now.
+- **`squero mcp grafana`** runs the server on its own.
+
+**Built (2026-12-06):**
+- `servers/grafana.py`: the ten tools over Grafana's API with `httpx`. No SDK, and no code from `mcp-grafana`.
+- `contracts.py`: the `grafana` block. A `vendor: grafana` block is refused under any name, naming the new fields.
+- The Hub's list has every tool as a read, and each claims read-only: none needs approval.
+- `generate_deeplink` is the Hub's one Link tool, when the Contract has it.
+- **The vendor is gone:** its registry entry, its schema snapshot, its binary in the Dockerfile, and its drift check in hub-smoke and `make snapshots`.
+- Both Scenarios recorded again through the Builtin, and `evals/record_grafana.py` rewritten for it.
+- `tests/fixtures/surface/grafana.json`: its Tool surface.
+- `docs/contracts.md`: [Grafana](../contracts.md#grafana), with setup, limits, errors and how to move a vendor block over.
+
+**Tests:** 216 in `tests/test_grafana.py`, with two Contracts on two Grafanas; 190 mutations, all caught. Every line and branch of `servers/grafana.py` runs.
+
+**Checked (2026-12-06), free, against a real Grafana:** the demo's LGTM image (`grafana/otel-lgtm:0.35.0`: Grafana 13.2.2, Loki, Tempo) with the demo's telemetry, run with Docker.
+- **A service account with the Viewer role is enough:** it lists the datasources and reads Loki and Tempo through the proxy. A write through the proxy is refused by Grafana itself.
+- **Tempo's paths behind the proxy** are the ones Tempo documents: `/api/search`, `/api/traces/<id>`, `/api/v2/search/tag/<name>/values`.
+- All ten tools answered, and every refusal read as written.
+- Both of these were listed as unchecked in the grill.
+
+**Evals owed:** the two Grafana Scenarios, on the new recordings. Their tools' schemas, answers and guide changed. No other Scenario sees Grafana, and no other Builtin's Tool surface changed. A cost estimate and the owner's yes come first.
+
+**Known limits:**
+- **Only Loki and Tempo.** `mcp-grafana`'s other tools are gone with it: Prometheus through Grafana (the `prometheus` integration reads it), dashboards, alert rules, Pyroscope.
+- **Checked on one Grafana version, self-hosted.** Grafana Cloud and older versions are not checked.
+- **The Scenarios were recorded outside kind:** the same image, flags and telemetry, with Docker in a cloud container.
+- **Two requests per read:** the datasource list, then the read.
+- **A Grafana with anonymous access on** answers a wrong token as the anonymous user, so its Health can be green with a bad token.
+- **A Contract with a `vendor: grafana` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-grafana-vendor) has the table.
+- Grafana Alerting as an alert source (4.3d) is not a tool and didn't change.
 
 ## 22.3 Google Cloud
 
