@@ -91,8 +91,9 @@ def test_a_url_takes_only_a_variable_the_registry_checks(
 
 def test_a_fixed_url_and_a_checked_variable_are_both_fine() -> None:
     assert vendors.url_vars(spec()) == {"SITE"}
-    assert vendors.url_vars(vendors.VENDORS["gcp"]) == set()
-    assert vendors.urls(vendors.VENDORS["gcp"], {}) == vendors.VENDORS["gcp"].urls
+    fixed = vendors.Spec((), frozenset(), urls=("https://mcp.one.example/mcp",))
+    assert vendors.url_vars(fixed) == set()
+    assert vendors.urls(fixed, {}) == fixed.urls
     env = {"SITE": "two.example", "TOKEN": "t"}
     assert vendors.urls(spec(), env) == ("https://mcp.two.example/v1/mcp?toolsets=core",)
 

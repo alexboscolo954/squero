@@ -206,7 +206,9 @@ Model `anthropic/claude-haiku-5.5`, one run ([run 1](../evals/results/2026-10-18
 
 ### Google Cloud (2026-10-18, Haiku)
 
-`gcp-cloudrun-bad-timeout` runs on a Contract with Google Cloud only. It is recorded from a sandbox project through the Hub image, with the read-only service account and token ([`evals/record_gcp.py`](../evals/record_gcp.py)).
+`gcp-cloudrun-bad-timeout` runs on a Contract with Google Cloud only. It was recorded from a sandbox project through the Hub image, with the read-only service account and token.
+
+Since slice 22.3 Google Cloud is a Builtin, and [`evals/record_gcp.py`](../evals/record_gcp.py) records through it. Until its live recording, the Scenario holds these same answers passed through the Builtin ([Phase 22](roadmap/phase-22.md#223-google-cloud)). The result below is from the vendor's tools.
 
 - The Cloud Run service `checkout` served traffic until a new revision set its inventory timeout to 1 ms. From then on it answered 503.
 - The logs show the new revision starting with that timeout and failing every lookup.
@@ -636,6 +638,41 @@ The eval (2026-12-06), on `anthropic:claude-opus-5-5` at medium effort, three ru
   - `generate_deeplink` with both `logql` and `query`. The Loki tools take `logql` and the link takes `query`, and the model mixed them once. The schema refused it and the next call was right.
 - The result files don't hold token counts, so the spend isn't recorded here.
 
+### Google Cloud as a Builtin (2026-12-06)
+
+Slice 22.3 replaced Google's remote MCP servers with the Hub's own `gcp` Builtin. The tools keep their names, but their arguments, their answers and the guide are the Hub's own now.
+
+**The Google Cloud sections above describe the vendor's servers.** Their results are history: they were scored on Google's tools.
+
+What the model sees differently:
+
+- **No project in any call.** The Hub writes the Contract's project into every request.
+- **Arguments:** `filter` or `query`, and `minutes`. No RFC 3339 times, no page size, no aggregation object.
+- **A log entry is trimmed.** An audit entry is who did what to which resource, the result and the first 1,000 characters of what was sent.
+- **The log answer is 21,567 characters**, down from 52,453 for the same 22 entries.
+- **Series** come as labels and points, oldest first.
+- **Two trace tools:** a list, and one trace as a summary.
+
+How the two Scenarios stand:
+
+- They hold the sandbox answers of 2026-10-18, passed through the Builtin's code on 2026-12-06. Those answers are in the REST APIs' own shapes, so nothing was invented.
+- They have five tools. No trace was recorded in October.
+- **`gcp-who-deployed` no longer needs `read_more` in this copy:** the trimmed audit entries start inside the output cap.
+- A live recording from a fresh sandbox project replaces them, with thirty errors before the audit entries and with traces. It needs the owner's yes on its cost.
+
+To record them live:
+
+```bash
+GOOGLE_SERVICE_ACCOUNT_KEY="$(cat key.json)" SQUERO_SCRUB='{"<deployer email>": "oncall@example.com"}' \
+  uv run python evals/record_gcp.py <project id> <project number>
+```
+
+- The service account has the three roles [contracts.md](contracts.md#google-cloud) asks for.
+- The recorder maps the project's id and number and the key's own email to fixed fakes. It writes nothing if a real value survives.
+- **The replay gap stays:** each tool keeps one recorded result whatever its filter or query. A trace is matched on its id.
+
+**Eval: owed.** Both Scenarios run on the live recording, after a cost estimate and the owner's yes.
+
 ## What a triage looks like
 
 This is real output from `claude-sonnet-5-5` on the `checkout` scenario: a rollout dropped `DATABASE_URL`. It ran on tool outputs **recorded from the kind demo**, and was replayed.
@@ -701,6 +738,7 @@ uv run squero mcp prometheus --contract demo-shop --transport http --port 8765
 | runbooks | `runbook_for_alert`, `search_runbooks`, `read_runbook` |
 | datadog | `search_monitors`, `search_logs`, `aggregate_logs`, `query_metrics`, `search_metrics`, `search_spans`, `aggregate_spans`, `search_events`: the Contract's Datadog organization, through Datadog's API |
 | grafana | `list_datasources`, `list_loki_label_names`, `list_loki_label_values`, `query_loki_stats`, `query_loki_patterns`, `query_loki_logs`, `search_tempo_traces`, `get_tempo_trace`, `list_tempo_attribute_values`, `generate_deeplink`: the Contract's Grafana, Loki and Tempo through Grafana's datasource proxy |
+| gcp | `list_log_names`, `list_log_entries`, `list_metric_descriptors`, `list_timeseries`, `query_range`, `list_traces`, `get_trace`: the Contract's Google Cloud project, through the Logging, Monitoring and Trace APIs |
 | incidents | `search`, `read`: the Contract's own past Triage Reports. Hub only (it reads the Hub's database), so not served by `squero mcp` |
 
 ## Design notes

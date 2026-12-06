@@ -46,6 +46,7 @@ from squero.contracts import (
     Aws,
     Contract,
     Datadog,
+    Gcp,
     Grafana,
     Incidents,
     Integration,
@@ -64,6 +65,7 @@ from squero.servers import (
     Access,
     aws,
     datadog,
+    gcp,
     grafana,
     incidents,
     jira,
@@ -365,6 +367,8 @@ def build_mcp(
             guides.append(aws.GUIDE.format(name=i.name, regions=", ".join(i.regions)))
         if isinstance(i, Datadog):
             guides.append(datadog.guide(i.tools))
+        if isinstance(i, Gcp):
+            guides.append(gcp.guide(i.tools))
         if isinstance(i, Grafana):
             guides.append(grafana.guide(i.tools))
             if grafana.LINK in grafana.offered(i.tools):  # the one Link tool
@@ -423,6 +427,8 @@ def probes(contract: Contract) -> list[tuple[str, str | None, dict[str, Any]]]:
             checks.append(("datadog", f"datadog_{datadog.PROBE}", {"limit": 1}))
         elif isinstance(i, Grafana):
             checks.append(("grafana", f"grafana_{grafana.PROBE}", {}))
+        elif isinstance(i, Gcp):
+            checks.append(("gcp", f"gcp_{gcp.PROBE}", {}))
         elif isinstance(i, Incidents):
             checks.append(("incidents", "incidents_search", {"keywords": "health", "limit": 1}))
         elif isinstance(i, Sizings):
@@ -496,6 +502,10 @@ def integration_server(
         token = contract.secret(integration.token_secret)
         server = grafana.build_server(integration.url, token, integration.org_id, integration.tools)
         return server, grafana.access(integration.tools)
+    if isinstance(integration, Gcp):
+        key = contract.secret(integration.key_secret)
+        server = gcp.build_server(integration.project, key, integration.tools)
+        return server, gcp.access(integration.tools)
     if isinstance(integration, Vendor):
         if snapshots:
             server = vendors.snapshot_server(integration.vendor, integration.name)

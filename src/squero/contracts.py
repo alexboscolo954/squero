@@ -550,6 +550,53 @@ class Grafana(Strict):
         return self
 
 
+GcpTool = Literal[
+    "list_log_names",
+    "list_log_entries",
+    "list_metric_descriptors",
+    "list_timeseries",
+    "query_range",
+    "list_traces",
+    "get_trace",
+]
+GCP_PROJECT = r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$"  # a project id, as Google forms them
+GCP_BUILTIN = (
+    "gcp is a Builtin, not a vendor's MCP server (ADR 0007): name the integration `gcp` "
+    "and, instead of `vendor`, `env` and `env_secrets`, set `project` (was "
+    "GOOGLE_CLOUD_PROJECT), `key_secret` (the secret GOOGLE_SERVICE_ACCOUNT_KEY named) "
+    "and the optional `tools`, a list of names"
+)
+
+
+class Gcp(Strict):
+    """The Contract's Google Cloud project, read-only (slice 22.3): its logs, metrics and
+    traces as Evidence. A Builtin over the Logging, Monitoring and Trace APIs (ADR 0007),
+    with a token the Hub mints from a service account key, for read scopes only."""
+
+    name: Literal["gcp"]
+    project: str = Field(pattern=GCP_PROJECT)  # every read is of this project, no other
+    key_secret: str  # the service account's JSON key; the Bill and auth: google use it too
+    # fewer tools than all seven; list_log_names stays: the Health check reads it
+    tools: list[GcpTool] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _not_a_vendor(cls, data: Any) -> Any:
+        if isinstance(data, dict) and {"vendor", "env", "env_secrets"} & set(data):
+            raise ValueError(GCP_BUILTIN)
+        return data
+
+    @model_validator(mode="after")
+    def _keeps_its_health_check(self) -> "Gcp":
+        if self.tools is None:
+            return self
+        if len(set(self.tools)) != len(self.tools):
+            raise ValueError("tools: a tool is listed twice")
+        if "list_log_names" not in self.tools:
+            raise ValueError("tools must keep list_log_names: the Health check reads it")
+        return self
+
+
 class Runbooks(Strict):
     name: Literal["runbooks"]  # reads <contract dir>/runbooks
 
@@ -597,6 +644,8 @@ class Vendor(Strict):
 
         if self.vendor == "grafana":  # under another name: say where it went (22.2)
             raise ValueError(GRAFANA_BUILTIN)
+        if self.vendor == "gcp":  # (22.3)
+            raise ValueError(GCP_BUILTIN)
         if self.vendor not in VENDORS:
             known = ", ".join(sorted(VENDORS)) or "none yet"
             raise ValueError(f"vendor {self.vendor!r} isn't in the Hub's registry ({known})")
@@ -638,6 +687,7 @@ BUILTINS = (
     "aws",
     "datadog",
     "grafana",
+    "gcp",
     "incidents",
     "sizing",
 )
@@ -657,6 +707,7 @@ Integration = Annotated[
     | Annotated[Aws, Tag("aws")]
     | Annotated[Datadog, Tag("datadog")]
     | Annotated[Grafana, Tag("grafana")]
+    | Annotated[Gcp, Tag("gcp")]
     | Annotated[Incidents, Tag("incidents")]
     | Annotated[Sizings, Tag("sizing")]
     | Annotated[Vendor, Tag("vendor")],
@@ -1318,7 +1369,7 @@ class Contract(Strict):
                 )
         # google (19.1c): the gcp integration's service account key (it can't lack it)
         if (ones := ", ".join(who for who, _, how in stores if how == "google")) and (
-            not self.gcp_vendor()
+            not self.gcp()
         ):
             raise ValueError(f"auth: google on {ones}: it needs the gcp integration's key")
         # Azure Monitor answers 32 days at most (19.1c), and every window is read on every
@@ -1392,10 +1443,8 @@ class Contract(Strict):
             (i for i in self.integrations if isinstance(i, Vendor) and i.vendor == "azure"), None
         )
 
-    def gcp_vendor(self) -> "Vendor | None":
-        return next(
-            (i for i in self.integrations if isinstance(i, Vendor) and i.vendor == "gcp"), None
-        )
+    def gcp(self) -> "Gcp | None":
+        return next((i for i in self.integrations if isinstance(i, Gcp)), None)
 
     def bill_provider(self, cluster: Cluster) -> Literal["aws", "azure", "gcp"] | None:
         """Whose bill a billed cluster reads: its `provider`, else the only cloud
@@ -1406,7 +1455,7 @@ class Contract(Strict):
             held.append("aws")
         if self.azure_vendor():
             held.append("azure")
-        if self.gcp_vendor():
+        if self.gcp():
             held.append("gcp")
         want = cluster.provider or (held[0] if len(held) == 1 else None)
         return want if want in held else None
@@ -1673,6 +1722,8 @@ def identifiers(c: Contract) -> dict[str, str]:
             found[i.project] = "Jira project"
         if isinstance(i, Aws):
             found[i.access_key_id] = "AWS access key id"
+        if isinstance(i, Gcp):
+            found[i.project] = "Google Cloud project"
         if isinstance(i, Vendor):
             for var, value in i.env.items():
                 found[_own_host(value) if "://" in value else value] = f"{i.name} {var}"

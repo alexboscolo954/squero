@@ -46,10 +46,8 @@ AZURE_APP = {
 }
 GCP_KEY = {
     "name": "gcp",
-    "vendor": "gcp",
-    "tools": {"list_log_names": "read"},
-    "env": {"GOOGLE_CLOUD_PROJECT": "acme-prod"},  # not the project its metrics are read in
-    "env_secrets": {"GOOGLE_SERVICE_ACCOUNT_KEY": "gcp-key"},
+    "project": "acme-prod",  # not the project its metrics are read in
+    "key_secret": "gcp-key",
 }
 D = 86400
 

@@ -29,7 +29,7 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 - Every Integration is one, or becomes one in Phase 22.
 - _Avoid_: Native integration, connector, direct integration (**Direct** is where the credentials are held, not whose code runs)
 
-**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry: Azure's and Google Cloud's, until Phase 22 replaces each with a Builtin (Grafana's was replaced in slice 22.2).
+**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry: Azure's, until Phase 22 replaces it with a Builtin (Grafana's was replaced in slice 22.2, Google Cloud's in 22.3).
 - Its tools and their schemas are the vendor's, kept as a schema snapshot.
 - No new one is added.
 - _Avoid_: Vendor integration (for a Builtin of a vendor's product), plugin

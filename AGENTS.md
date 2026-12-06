@@ -28,7 +28,7 @@ Read next, in this order when you need depth:
 | [`CONTEXT.md`](CONTEXT.md) | The vocabulary. Every domain term is defined here. |
 | [`README.md`](README.md) | The overview: what the Hub, Relay and Actuator are, the quick start, and a map of the docs below. |
 | [`docs/running-the-hub.md`](docs/running-the-hub.md) | Running the Hub: compose stack, Slack, console, Hub MCP server, models and cost, the `SQUERO_*` configuration table. |
-| [`docs/contracts.md`](docs/contracts.md) | The Contract YAML reference (triage side: Masking, GitOps, Jira, ServiceNow, Checks, Teachings, Datadog, Grafana, vendors, clouds). |
+| [`docs/contracts.md`](docs/contracts.md) | The Contract YAML reference (triage side: Masking, GitOps, Jira, ServiceNow, Checks, Teachings, Datadog, Grafana, Google Cloud, vendors, clouds). |
 | [`docs/optimizer.md`](docs/optimizer.md) | The optimizer: Sizings, policies, prices, Bill check, cost allocation, Savings, the digest. |
 | [`docs/client-cluster.md`](docs/client-cluster.md) | The Relay and the Actuator in a client's cluster, and their settings. |
 | [`docs/safety.md`](docs/safety.md) | The full safety model. |
@@ -113,7 +113,7 @@ src/squero/
   surface.py       Each Builtin's Tool surface, read from the code for its committed file (22.1a).
   cli.py           The `squero` command.
   servers/         One MCP server per integration: kubernetes, prometheus, runbooks, jira,
-                   servicenow, aws, datadog, grafana, incidents, sizing, and vendors.py (the registry of vendor
+                   servicenow, aws, datadog, grafana, gcp, incidents, sizing, and vendors.py (the registry of vendor
                    servers, with snapshots/ of their tool schemas; Phase 22 replaces each
                    with a Builtin and then deletes it, ADR 0007).
 tests/             pytest. conftest.py has make_contract(); fake_prometheus.py; fixtures/.
@@ -310,7 +310,7 @@ wrong place or stored.
 
 **Add an integration.** A Builtin, never a vendor's MCP server (ADR 0007): the registry in
 `servers/vendors.py` takes no new vendor, and Phase 22 deletes it. Follow `servers/aws.py`,
-`servers/servicenow.py`, `servers/datadog.py` and `servers/grafana.py`: a typed `Strict` block in `contracts.py`, a `build_server` that
+`servers/servicenow.py`, `servers/datadog.py`, `servers/grafana.py` and `servers/gcp.py`: a typed `Strict` block in `contracts.py`, a `build_server` that
 keeps the credential in its closure and calls the vendor's API with `httpx` (no SDK), fixed
 typed tools annotated read-only, `ACCESS`, a `GUIDE`, and a probe in `agent.probes`. The Hub
 writes every request; the host is fixed or the Contract's own `https://` URL; a name that goes into a path is checked and sent as one segment; a redirect is

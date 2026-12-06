@@ -27,7 +27,7 @@ from pydantic import SecretStr
 
 from squero import agent, contracts, masking, teachings
 from squero.config import Settings
-from squero.contracts import Contract, Datadog, Grafana, Integration, Vendor
+from squero.contracts import Contract, Datadog, Gcp, Grafana, Integration, Vendor
 from squero.models import AlertGroup, Investigation
 from squero.safety import redact, redact_strings
 from squero.servers import vendors
@@ -109,7 +109,7 @@ def scenario_contract(
     Integrations get placeholder config: the replay answers before any real call.
     A vendor is {name, vendor, tools, env?}: its tools come from the vendor's schema
     snapshot, the Hub's list is the one the Contract had, and env holds what its
-    guide needs (gcp's project). data_policy: the Contract's, so a Scenario can show
+    guide needs. data_policy: the Contract's, so a Scenario can show
     the agent still finds the cause when it sees placeholders (slice 6.4)."""
     dirs = [runbook_dirs] if isinstance(runbook_dirs, Path) else runbook_dirs
     built: list[dict[str, Any]] = []
@@ -121,6 +121,9 @@ def scenario_contract(
         elif isinstance(name, dict) and name.get("name") == "grafana":
             # the same for Grafana; a vendor block from before 22.2 is refused by name
             built.append({"url": "https://replay.invalid", "token_secret": "replay"} | name)
+        elif isinstance(name, dict) and name.get("name") == "gcp":
+            # the same for Google Cloud; a vendor block from before 22.3 is refused by name
+            built.append({"project": "replay-project", "key_secret": "replay"} | name)
         elif isinstance(name, dict):  # a vendor
             v = {k: name[k] for k in ("name", "vendor", "tools")} | {"env": name.get("env", {})}
             if spec := vendors.VENDORS.get(name["vendor"]):  # an unknown one: build says so
@@ -164,6 +167,8 @@ def scenario_contract(
             built.append({"name": name, "site": "datadoghq.com", "token_secret": "replay"})
         elif name == "grafana":  # placeholder: never reached
             built.append({"name": name, "url": "https://replay.invalid", "token_secret": "replay"})
+        elif name == "gcp":  # placeholder: never reached
+            built.append({"name": name, "project": "replay-project", "key_secret": "replay"})
         elif name in ("incidents", "sizing"):  # answered from the recording
             built.append({"name": name})
         elif name == "runbooks":
@@ -456,14 +461,15 @@ def _result(text: str) -> Any:
 def integration(i: Integration) -> str | dict[str, Any]:
     """A builtin by name; a vendor with what replay needs: which vendor (for its
     schema snapshot), the Hub's list, and the plain variables its registry entry
-    requires (gcp's project, for its guide). Never other env, secrets or probe."""
+    requires, for its guide. Never other env, secrets or probe."""
     if isinstance(i, Vendor):
         required = vendors.VENDORS[i.vendor].required_env
         env = {k: v for k, v in i.env.items() if k in required}
         return {"name": i.name, "vendor": i.vendor, "tools": dict(i.tools)} | (
             {"env": env} if env else {}
         )
-    if isinstance(i, Datadog | Grafana) and i.tools is not None:  # replay offers the same tools
+    # replay offers the same tools
+    if isinstance(i, Datadog | Gcp | Grafana) and i.tools is not None:
         return {"name": i.name, "tools": list(i.tools)}
     return i.name
 

@@ -749,10 +749,8 @@ TABLE = "acme-prod.billing.gcp_billing_export_v1_ABC123"
 GCP_TAG = "squero-cluster=kind"
 GCP = {
     "name": "gcp",
-    "vendor": "gcp",
-    "env": {"GOOGLE_CLOUD_PROJECT": "acme-prod"},
-    "env_secrets": {"GOOGLE_SERVICE_ACCOUNT_KEY": "gcp-key"},
-    "tools": {"list_log_names": "read"},
+    "project": "acme-prod",
+    "key_secret": "gcp-key",
 }
 
 

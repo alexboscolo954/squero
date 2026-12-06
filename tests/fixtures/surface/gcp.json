@@ -1,0 +1,171 @@
+[
+  {
+    "name": "gcp_get_trace",
+    "description": "One trace by the id gcp_list_traces or a log entry gave: its root, its\ntotal time, its 30 slowest spans with each one's parent, and its failed\nspans. Not every span.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "trace_id"
+      ]
+    }
+  },
+  {
+    "name": "gcp_list_log_entries",
+    "description": "Log entries of the last `minutes`, newest first, matching a filter in\nLogging's query language: severity>=ERROR, resource.type=\"cloud_run_revision\",\nresource.labels.service_name=\"checkout\", log_id(\"run.googleapis.com/stdout\"),\nor quoted words. Don't bound the time: `minutes` does. At most 100 entries;\na long payload is cut, and an audit entry is who did what, with its result.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "default": "",
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      }
+    }
+  },
+  {
+    "name": "gcp_list_log_names",
+    "description": "The logs of this Contract's Google Cloud project, as ids for a filter's\nlog_id(\"...\"): cloudaudit.googleapis.com/activity, run.googleapis.com/stdout.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "name": "gcp_list_metric_descriptors",
+    "description": "The metrics this project has, with each one's type, kind, unit and label\nnames. `filter` narrows them, such as\nmetric.type = starts_with(\"run.googleapis.com/\"). At most 100.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "default": "",
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "gcp_list_timeseries",
+    "description": "Time series of the last `minutes` for a Monitoring filter, such as\nmetric.type=\"run.googleapis.com/request_count\" AND\nresource.labels.service_name=\"checkout\". Each series is aligned to at most 60\npoints with `align` (rate or delta for a counter, p50, p95 or p99 for a\ndistribution). With `group_by`, up to 2 labels such as\nmetric.labels.response_code_class, the series of a group are combined with\n`reduce`. At most 20 series.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "align": {
+          "default": "mean",
+          "enum": [
+            "mean",
+            "max",
+            "min",
+            "sum",
+            "rate",
+            "delta",
+            "p50",
+            "p95",
+            "p99"
+          ],
+          "type": "string"
+        },
+        "group_by": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reduce": {
+          "default": "sum",
+          "enum": [
+            "sum",
+            "mean",
+            "max",
+            "min",
+            "p50",
+            "p95",
+            "p99"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "filter"
+      ]
+    }
+  },
+  {
+    "name": "gcp_list_traces",
+    "description": "Traces of the last `minutes` with their root span and total time, the\nslowest first (or the newest). `filter` is Cloud Trace's: latency:500ms,\nroot:/checkout, /http/status_code:503, or a span's name. At most 20.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "default": "",
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "order": {
+          "default": "slowest",
+          "enum": [
+            "slowest",
+            "newest"
+          ],
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "gcp_query_range",
+    "description": "A PromQL query over the last `minutes` of this project's Cloud Monitoring\nmetrics, at most 60 points a series and 20 series. A metric's name has its\ndots and slash as underscores and a colon:\nrun_googleapis_com:request_count{monitored_resource=\"cloud_run_revision\"}.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  }
+]
