@@ -497,6 +497,59 @@ class Datadog(Strict):
         return self
 
 
+GrafanaTool = Literal[
+    "list_datasources",
+    "list_loki_label_names",
+    "list_loki_label_values",
+    "query_loki_stats",
+    "query_loki_patterns",
+    "query_loki_logs",
+    "search_tempo_traces",
+    "get_tempo_trace",
+    "list_tempo_attribute_values",
+    "generate_deeplink",
+]
+# https, or plain http on this machine only (a port-forward): the token goes in clear
+GRAFANA_URL = r"^(https://[^/\s@?#]+|http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?)(/[^\s@?#]*)?$"
+GRAFANA_BUILTIN = (
+    "grafana is a Builtin, not a vendor's MCP server (ADR 0007): name the integration "
+    "`grafana` and, instead of `vendor`, `env` and `env_secrets`, set `url` (was "
+    "GRAFANA_URL), `token_secret` (the secret GRAFANA_SERVICE_ACCOUNT_TOKEN named), the "
+    "optional `org_id` (was GRAFANA_ORG_ID) and the optional `tools`, a list of names"
+)
+
+
+class Grafana(Strict):
+    """The Contract's Grafana, read-only (slice 22.2): Loki's logs and Tempo's traces as
+    Evidence, through Grafana's datasource proxy, and links to what was read. A Builtin
+    over Grafana's HTTP API (ADR 0007), with one service account token."""
+
+    name: Literal["grafana"]
+    # the token goes there and nowhere else, and every link shown starts with it
+    url: str = Field(pattern=GRAFANA_URL)
+    token_secret: str  # a service account's token (the Viewer role), sent as a Bearer header
+    org_id: int | None = Field(None, ge=1)  # the organization, if not the token's own
+    # fewer tools than all ten; list_datasources stays: the Health check reads it
+    tools: list[GrafanaTool] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _not_a_vendor(cls, data: Any) -> Any:
+        if isinstance(data, dict) and {"vendor", "env", "env_secrets"} & set(data):
+            raise ValueError(GRAFANA_BUILTIN)
+        return data
+
+    @model_validator(mode="after")
+    def _keeps_its_health_check(self) -> "Grafana":
+        if self.tools is None:
+            return self
+        if len(set(self.tools)) != len(self.tools):
+            raise ValueError("tools: a tool is listed twice")
+        if "list_datasources" not in self.tools:
+            raise ValueError("tools must keep list_datasources: the Health check reads it")
+        return self
+
+
 class Runbooks(Strict):
     name: Literal["runbooks"]  # reads <contract dir>/runbooks
 
@@ -542,6 +595,8 @@ class Vendor(Strict):
     def _known(self) -> "Vendor":
         from squero.servers.vendors import VENDORS, url_vars
 
+        if self.vendor == "grafana":  # under another name: say where it went (22.2)
+            raise ValueError(GRAFANA_BUILTIN)
         if self.vendor not in VENDORS:
             known = ", ".join(sorted(VENDORS)) or "none yet"
             raise ValueError(f"vendor {self.vendor!r} isn't in the Hub's registry ({known})")
@@ -582,6 +637,7 @@ BUILTINS = (
     "servicenow",
     "aws",
     "datadog",
+    "grafana",
     "incidents",
     "sizing",
 )
@@ -600,6 +656,7 @@ Integration = Annotated[
     | Annotated[ServiceNow, Tag("servicenow")]
     | Annotated[Aws, Tag("aws")]
     | Annotated[Datadog, Tag("datadog")]
+    | Annotated[Grafana, Tag("grafana")]
     | Annotated[Incidents, Tag("incidents")]
     | Annotated[Sizings, Tag("sizing")]
     | Annotated[Vendor, Tag("vendor")],
@@ -1610,7 +1667,7 @@ def identifiers(c: Contract) -> dict[str, str]:
         if cl.prometheus_url:
             found[_own_host(cl.prometheus_url)] = "Prometheus host"
     for i in c.integrations:
-        if isinstance(i, Prometheus | Jira | ServiceNow):
+        if isinstance(i, Prometheus | Jira | ServiceNow | Grafana):
             found[_own_host(i.url)] = f"{i.name} host"
         if isinstance(i, Jira):
             found[i.project] = "Jira project"

@@ -45,9 +45,6 @@ class Spec:
     command: tuple[str, ...]  # command[0] an absolute path: PATH can't redirect it; () if remote
     env: frozenset[str]  # the only variables a Contract may set for it
     guide: str = ""  # how to investigate with it, added to the prompt; {name}: the integration
-    # Tools whose whole result is a link the Hub may show, built by the vendor from
-    # its own base URL, and the guide sentence for each, added when the Contract lists it.
-    links: tuple[tuple[str, str], ...] = ()
     # Tools that show what changed (deploys, config writes), and the guide sentence
     # for each, added when the Contract lists it: a guide never names a missing tool.
     changes: tuple[tuple[str, str], ...] = ()
@@ -274,41 +271,6 @@ Traces: {name}_list_traces over a time window, then {name}_get_trace on a slow o
 
 
 VENDORS: dict[str, Spec] = {
-    # Read-only by flag (every tool then claims readOnlyHint), no usage reports to
-    # Grafana Labs, and no toolset that reaches past its datasources: not `api`
-    # (any Grafana endpoint), `rendering`, `docs` (fetches the web), nor the Grafana
-    # Cloud-only ones. A Contract's `tools` narrows it further.
-    "grafana": Spec(
-        (
-            "/usr/local/bin/mcp-grafana",
-            "--usage-stats=disabled",
-            "--disable-write",
-            "--enabled-tools=search,datasource,prometheus,loki,tempo,pyroscope,alerting,"
-            "dashboard,navigation",
-        ),
-        frozenset({"GRAFANA_URL", "GRAFANA_SERVICE_ACCOUNT_TOKEN", "GRAFANA_ORG_ID"}),
-        """\
-Grafana ({name}_ tools): take datasource uids from {name}_list_datasources. For
-logs, look at volume and the most frequent line patterns ({name}_query_loki_stats,
-{name}_query_loki_patterns) before reading raw lines ({name}_query_loki_logs): a
-pattern with a high count often names the failure. For slowness, find slow traces
-({name}_search_tempo_traces, TraceQL such as
-{{resource.service.name="checkout" && duration > 2s}}) and open one
-({name}_get_tempo_trace): the span that takes the time, and its attributes, show
-the cause.
-""",
-        (
-            (
-                "generate_deeplink",
-                "Before you return the report, always call {name}_generate_deeplink for the\n"
-                "key evidence (explore with the datasource uid and your query, or a\n"
-                "dashboard), so the Operator can open what you saw, and put the URL it\n"
-                "returns, exactly, in that Evidence's link.\n"
-                "Only links it returns are shown; a link copied from any other result is\n"
-                "dropped.\n",
-            ),
-        ),
-    ),
     # Read-only by flag, and only these tools: metadata, health, metrics and logs an SRE
     # reads. Not keyvault (secrets), extension (builds az CLI commands), deploy or
     # terraform; not app settings (often connection strings) nor Cosmos documents

@@ -1,17 +1,16 @@
 description: 'A Contract with Grafana only: payments charges fail, and only the logs say why, among noisier
-  lines. Recorded from the kind demo''s LGTM stack (make lgtm).'
+  lines. Recorded from the demo''s LGTM stack (demo/lgtm.yaml).'
 clusters: {}
 integrations:
 - name: grafana
-  vendor: grafana
   tools:
-    list_datasources: read
-    list_loki_label_names: read
-    list_loki_label_values: read
-    query_loki_stats: read
-    query_loki_patterns: read
-    query_loki_logs: read
-    generate_deeplink: read
+  - list_datasources
+  - list_loki_label_names
+  - list_loki_label_values
+  - query_loki_stats
+  - query_loki_patterns
+  - query_loki_logs
+  - generate_deeplink
 alert:
   status: firing
   commonLabels:
@@ -37,580 +36,541 @@ tools:
   - match: {}
     result:
       datasources:
-      - id: 3
-        uid: loki
+      - uid: loki
         name: Loki
         type: loki
-        isDefault: false
-      - id: 1
-        uid: prometheus
+        default: false
+      - uid: prometheus
         name: Prometheus
         type: prometheus
-        isDefault: true
-      - id: 4
-        uid: pyroscope
+        default: true
+      - uid: pyroscope
         name: Pyroscope
         type: grafana-pyroscope-datasource
-        isDefault: false
-      - id: 2
-        uid: tempo
+        default: false
+      - uid: tempo
         name: Tempo
         type: tempo
-        isDefault: false
-      total: 4
-      hasMore: false
+        default: false
+      more: 0
   grafana_list_loki_label_names:
   - match:
-      datasourceUid: loki
+      datasource_uid: loki
     result:
-    - service_name
-    - service_namespace
+      labels:
+      - service_name
+      - service_namespace
+      more: 0
   grafana_list_loki_label_values:
   - match:
-      datasourceUid: loki
+      datasource_uid: loki
     result:
-    - payments
-    - storefront
+      values:
+      - payments
+      - storefront
+      more: 0
   grafana_query_loki_stats:
   - match:
-      datasourceUid: loki
+      datasource_uid: loki
     result:
       streams: 1
-      chunks: 1
-      entries: 1908
-      bytes: 194560
+      chunks: 2
+      entries: 3000
+      bytes: 304128
   grafana_query_loki_patterns:
   - match:
-      datasourceUid: loki
+      datasource_uid: loki
     result:
-    - pattern: charge order=<_> status=200 latency_ms=<_>
-      totalCount: 636
-    - pattern: settlement batch <_> queued
-      totalCount: 179
-    - pattern: cache refresh key=<_> ttl=300s
-      totalCount: 167
-    - pattern: webhook delivered merchant=<_> attempt=1
-      totalCount: 166
-    - pattern: pool stats active=<_> idle=<_>
-      totalCount: 165
-    - pattern: feature flag smart-retry evaluated=<_>
-      totalCount: 159
-    - pattern: slow serializer <_> for receipt <_>
-      totalCount: 153
-    - pattern: 'charge order=<_> failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
-        connect: connection refused'
-      totalCount: 135
+      patterns:
+      - pattern: charge order=<_> status=200 latency_ms=<_>
+        count: 1595
+        level: info
+      - pattern: pool stats active=<_> idle=<_>
+        count: 439
+        level: debug
+      - pattern: feature flag smart-retry evaluated=<_>
+        count: 397
+        level: debug
+      - pattern: slow serializer <_> for receipt <_>
+        count: 393
+        level: warn
+      - pattern: webhook delivered merchant=<_> attempt=1
+        count: 382
+        level: info
+      - pattern: settlement batch <_> queued
+        count: 381
+        level: info
+      - pattern: cache refresh key=<_> ttl=300s
+        count: 362
+        level: debug
+      - pattern: 'charge order=<_> failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
+          connect: connection refused'
+        count: 335
+        level: error
+      more: 0
   grafana_query_loki_logs:
   - match:
-      datasourceUid: loki
+      datasource_uid: loki
     result:
-      data:
-      - timestamp: '1792282856496941134'
-        line: settlement batch b-1486 queued
+      logs:
+      - timestamp: '2026-12-06T16:09:39.640Z'
+        line: slow serializer 77ms for receipt r-0656d9
         labels:
+          detected_level: warn
           service_name: payments
           service_namespace: shop
-        structuredMetadata:
+          severity_number: '13'
+          severity_text: WARN
+      - timestamp: '2026-12-06T16:09:39.590Z'
+        line: slow serializer 63ms for receipt r-cc81f5
+        labels:
+          detected_level: warn
+          service_name: payments
+          service_namespace: shop
+          severity_number: '13'
+          severity_text: WARN
+      - timestamp: '2026-12-06T16:09:39.540Z'
+        line: charge order=o-a23288ac status=200 latency_ms=87
+        labels:
           detected_level: info
+          service_name: payments
+          service_namespace: shop
           severity_number: '9'
           severity_text: INFO
-      - timestamp: '1792282856446941134'
+          span_id: 534a0498911ba6b0
+          trace_id: 52800a177bc3236ebbe2195d1c05f799
+      - timestamp: '2026-12-06T16:09:39.490Z'
+        line: pool stats active=8 idle=4
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:39.440Z'
+        line: webhook delivered merchant=m-132 attempt=1
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+      - timestamp: '2026-12-06T16:09:39.390Z'
+        line: charge order=o-ee4d7b64 status=200 latency_ms=109
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 035a6ef1f708b836
+          trace_id: 72f8176207fc0fcae523256b2a11e65e
+      - timestamp: '2026-12-06T16:09:39.340Z'
+        line: charge order=o-0cde1289 status=200 latency_ms=102
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 8f150e1542609240
+          trace_id: d6b60a062ab8e4a77769d2e7283e19ad
+      - timestamp: '2026-12-06T16:09:39.290Z'
         line: feature flag smart-retry evaluated=on
         labels:
+          detected_level: debug
           service_name: payments
           service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
           severity_number: '5'
           severity_text: DEBUG
-      - timestamp: '1792282856396941134'
-        line: cache refresh key=card-bin:455619 ttl=300s
+      - timestamp: '2026-12-06T16:09:39.240Z'
+        line: charge order=o-5cb502bb status=200 latency_ms=40
         labels:
+          detected_level: info
           service_name: payments
           service_namespace: shop
-        structuredMetadata:
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 6edc643c9a44973e
+          trace_id: 03d21dc90ee9babf3db06f4e27116b61
+      - timestamp: '2026-12-06T16:09:39.190Z'
+        line: pool stats active=8 idle=0
+        labels:
           detected_level: debug
+          service_name: payments
+          service_namespace: shop
           severity_number: '5'
           severity_text: DEBUG
-      - timestamp: '1792282856346941134'
-        line: pool stats active=9 idle=0
+      - timestamp: '2026-12-06T16:09:39.140Z'
+        line: charge order=o-ebe7052a status=200 latency_ms=31
         labels:
+          detected_level: info
           service_name: payments
           service_namespace: shop
-        structuredMetadata:
+          severity_number: '9'
+          severity_text: INFO
+          span_id: ae405c6106d3d82f
+          trace_id: 004550930d8a0a9d5bcce24be7f9d429
+      - timestamp: '2026-12-06T16:09:39.090Z'
+        line: charge order=o-4eaa7c90 status=200 latency_ms=132
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 914b13b857d9144d
+          trace_id: fb8d6ce6d163784e855288ce1498d77a
+      - timestamp: '2026-12-06T16:09:38.639Z'
+        line: charge order=o-c6e376e6 status=200 latency_ms=93
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: bd127a93404471b3
+          trace_id: 804d3d11568100d5431677ec1d8d93cd
+      - timestamp: '2026-12-06T16:09:38.589Z'
+        line: charge order=o-ceb5ce05 status=200 latency_ms=120
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 6959acefdbea125a
+          trace_id: ed42efee70ce0043d7cca58ccb7b4b36
+      - timestamp: '2026-12-06T16:09:38.539Z'
+        line: charge order=o-2266da30 status=200 latency_ms=119
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: a263a9426606eb3d
+          trace_id: d4c8a9b46ea4cc217587dd8c20e65502
+      - timestamp: '2026-12-06T16:09:38.489Z'
+        line: pool stats active=8 idle=5
+        labels:
           detected_level: debug
+          service_name: payments
+          service_namespace: shop
           severity_number: '5'
           severity_text: DEBUG
-      - timestamp: '1792282856296941134'
-        line: slow serializer 70ms for receipt r-8626ab
+      - timestamp: '2026-12-06T16:09:38.439Z'
+        line: charge order=o-dfe8bbe4 status=200 latency_ms=77
         labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: warn
-          severity_number: '13'
-          severity_text: WARN
-      - timestamp: '1792282856246941134'
-        line: settlement batch b-9108 queued
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
           detected_level: info
+          service_name: payments
+          service_namespace: shop
           severity_number: '9'
           severity_text: INFO
-      - timestamp: '1792282856196941134'
-        line: settlement batch b-3559 queued
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282856146941134'
-        line: slow serializer 82ms for receipt r-70c0e0
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: warn
-          severity_number: '13'
-          severity_text: WARN
-      - timestamp: '1792282856096941134'
-        line: charge order=o-aa4aea67 status=200 latency_ms=85
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: f31fca48c3372fc2
-          trace_id: b8f9d1abaaa5faf4d8f47e6aff9034a2
-      - timestamp: '1792282856046941134'
-        line: 'charge order=o-c75499fd failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
-          connect: connection refused'
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: error
-          severity_number: '17'
-          severity_text: ERROR
-          span_id: d535a228e978aa7d
-          trace_id: fb954a35bf708d397bd3ca19b85ee09a
-      - timestamp: '1792282855996941134'
-        line: charge order=o-028e9641 status=200 latency_ms=73
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 5ee37e5c30118ada
-          trace_id: b58c0e65f2194fa7fe8cbb3922e6948d
-      - timestamp: '1792282855946941134'
-        line: settlement batch b-9299 queued
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282855491224092'
-        line: charge order=o-5a26762d status=200 latency_ms=117
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: f2a362575d9eb527
-          trace_id: 88c31e6960e3ec2ae44ac257d1b9f720
-      - timestamp: '1792282855441224092'
-        line: feature flag smart-retry evaluated=on
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282855391224092'
-        line: charge order=o-745f01ce status=200 latency_ms=41
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 3243870f088b05ab
-          trace_id: a8c853682eb1c9549a65dd3928a1fa86
-      - timestamp: '1792282855341224092'
-        line: slow serializer 90ms for receipt r-b2ef88
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: warn
-          severity_number: '13'
-          severity_text: WARN
-      - timestamp: '1792282855291224092'
-        line: 'charge order=o-e022b341 failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
-          connect: connection refused'
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: error
-          severity_number: '17'
-          severity_text: ERROR
-          span_id: 4ad3892f3120a2a5
-          trace_id: 694c9b5f4d04e3f966e5dac8b6aa0a55
-      - timestamp: '1792282855241224092'
-        line: charge order=o-104923fd status=200 latency_ms=74
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 2f8e5c700387a1de
-          trace_id: f282f58d9640b5e5b2f377ad096cca3e
-      - timestamp: '1792282855191224092'
-        line: settlement batch b-6476 queued
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282855141224092'
-        line: feature flag smart-retry evaluated=on
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282855091224092'
-        line: feature flag smart-retry evaluated=on
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282855041224092'
-        line: webhook delivered merchant=m-221 attempt=1
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282854991224092'
-        line: slow serializer 74ms for receipt r-d24ad5
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: warn
-          severity_number: '13'
-          severity_text: WARN
-      - timestamp: '1792282854941224092'
-        line: settlement batch b-9473 queued
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282854484876133'
-        line: 'charge order=o-2eebc721 failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
-          connect: connection refused'
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: error
-          severity_number: '17'
-          severity_text: ERROR
-          span_id: 548a1ac3ad291f63
-          trace_id: 83774d5fb1a1dab64f3535072dd7b284
-      - timestamp: '1792282854434876133'
-        line: webhook delivered merchant=m-450 attempt=1
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282854384876133'
-        line: 'charge order=o-7cfb5d56 failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
-          connect: connection refused'
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: error
-          severity_number: '17'
-          severity_text: ERROR
-          span_id: f175c025ce8ff339
-          trace_id: 5ea70aa62a22164fbb07206d3179b081
-      - timestamp: '1792282854334876133'
-        line: charge order=o-95a02820 status=200 latency_ms=42
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 031bbe52314837d0
-          trace_id: a4e58e037f4b1bbd1fd8261e71e2d41f
-      - timestamp: '1792282854284876133'
-        line: pool stats active=3 idle=5
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282854234876133'
-        line: cache refresh key=card-bin:410636 ttl=300s
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282854184876133'
-        line: charge order=o-1a1f0d07 status=200 latency_ms=108
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 282112a08284f3e4
-          trace_id: 5ae717362a3985614c3866e5f375039d
-      - timestamp: '1792282854134876133'
-        line: charge order=o-0b2da5e7 status=200 latency_ms=90
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: b9c6bbbd56bc20b9
-          trace_id: dbed63e9da2f1d5a5154d0e83cbd0f54
-      - timestamp: '1792282854084876133'
-        line: charge order=o-795ed197 status=200 latency_ms=56
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 9d1f00f181acee3b
-          trace_id: 77dec327b21ceeeed1f17556815f74ab
-      - timestamp: '1792282854034876133'
-        line: slow serializer 57ms for receipt r-890e5a
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: warn
-          severity_number: '13'
-          severity_text: WARN
-      - timestamp: '1792282853984876133'
-        line: charge order=o-63a6362c status=200 latency_ms=138
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 8faf3eb579f1e41d
-          trace_id: 227fe36ea4b85afc29a6ef39970f89c9
-      - timestamp: '1792282853934876133'
-        line: settlement batch b-9236 queued
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282853470861633'
-        line: cache refresh key=card-bin:499369 ttl=300s
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282853420861633'
-        line: slow serializer 62ms for receipt r-a18c0a
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: warn
-          severity_number: '13'
-          severity_text: WARN
-      - timestamp: '1792282853370861633'
-        line: charge order=o-43cd2e9e status=200 latency_ms=48
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: c0fed2b23aa2b97d
-          trace_id: b9f57c2d232798ef319ffc636c693abe
-      - timestamp: '1792282853320861633'
-        line: charge order=o-874adc7b status=200 latency_ms=34
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: 170cb8c13a42a7ac
-          trace_id: a1b9d3f41eb6f664bc069db0a70b9da1
-      - timestamp: '1792282853270861633'
-        line: webhook delivered merchant=m-676 attempt=1
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282853220861633'
-        line: settlement batch b-9699 queued
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282853170861633'
-        line: slow serializer 70ms for receipt r-41ead7
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: warn
-          severity_number: '13'
-          severity_text: WARN
-      - timestamp: '1792282853120861633'
-        line: webhook delivered merchant=m-196 attempt=1
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-      - timestamp: '1792282853070861633'
-        line: cache refresh key=card-bin:455052 ttl=300s
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282853020861633'
-        line: cache refresh key=card-bin:416509 ttl=300s
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
-          severity_number: '5'
-          severity_text: DEBUG
-      - timestamp: '1792282852970861633'
-        line: charge order=o-ef3942dc status=200 latency_ms=38
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: info
-          severity_number: '9'
-          severity_text: INFO
-          span_id: db4c42224c060e53
-          trace_id: a7406f3bb228bf80501148d1525e2859
-      - timestamp: '1792282852920861633'
-        line: 'charge order=o-a66e9b14 failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
-          connect: connection refused'
-        labels:
-          service_name: payments
-          service_namespace: shop
-        structuredMetadata:
-          detected_level: error
-          severity_number: '17'
-          severity_text: ERROR
-          span_id: b9600d425f708982
-          trace_id: 1642bd2667249da1e1cab748aa59c989
-      - timestamp: '1792282852466565216'
+          span_id: a37d45f61ab4ff46
+          trace_id: 5823d439cf35cbbb34684227c7b8a89f
+      - timestamp: '2026-12-06T16:09:38.389Z'
         line: feature flag smart-retry evaluated=off
         labels:
+          detected_level: debug
           service_name: payments
           service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
           severity_number: '5'
           severity_text: DEBUG
-      - timestamp: '1792282852416565216'
+      - timestamp: '2026-12-06T16:09:38.339Z'
         line: feature flag smart-retry evaluated=off
         labels:
+          detected_level: debug
           service_name: payments
           service_namespace: shop
-        structuredMetadata:
-          detected_level: debug
           severity_number: '5'
           severity_text: DEBUG
-      hints:
-        summary: This query used the default 1-hour lookback window because startRfc3339 and endRfc3339
-          were not provided.
-        possibleCauses: []
-        suggestedActions:
-        - If results seem incomplete or you need data from a wider time range, provide explicit startRfc3339
-          and endRfc3339 parameters.
-      metadata:
-        linesReturned: 50
-        maxLinesAllowed: 50
-        resultsTruncated: true
-        totalLinesScanned: 2088
-        startTime: '2026-10-17T20:20:57-03:00'
-        endTime: '2026-10-17T21:20:57-03:00'
+      - timestamp: '2026-12-06T16:09:38.289Z'
+        line: webhook delivered merchant=m-868 attempt=1
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+      - timestamp: '2026-12-06T16:09:38.239Z'
+        line: charge order=o-a57ab77d status=200 latency_ms=140
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 555b83259212b15b
+          trace_id: ad90da9cf26da348b8dca6db574ac0e3
+      - timestamp: '2026-12-06T16:09:38.189Z'
+        line: 'charge order=o-078fb908 failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
+          connect: connection refused'
+        labels:
+          detected_level: error
+          service_name: payments
+          service_namespace: shop
+          severity_number: '17'
+          severity_text: ERROR
+          span_id: 0d197fa9df3eb7c4
+          trace_id: 34d1edb2ee5e7859de2dc5efad4b2382
+      - timestamp: '2026-12-06T16:09:38.139Z'
+        line: charge order=o-18aef254 status=200 latency_ms=83
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 83ef43135ea1695f
+          trace_id: dc86c434833f4d6b3ec02a2ec69e90cf
+      - timestamp: '2026-12-06T16:09:38.089Z'
+        line: cache refresh key=card-bin:440455 ttl=300s
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:37.638Z'
+        line: charge order=o-e5487b1d status=200 latency_ms=76
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 5e9c8b916a6cfd17
+          trace_id: b633795779f07394e95c84375886a606
+      - timestamp: '2026-12-06T16:09:37.588Z'
+        line: charge order=o-c533e7e0 status=200 latency_ms=37
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 1008cb25ecc7d6db
+          trace_id: 48ff74b2126cb4141a1d74a60af5f4dd
+      - timestamp: '2026-12-06T16:09:37.538Z'
+        line: charge order=o-8f9c5dfe status=200 latency_ms=52
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: d84be7c6e591f0ea
+          trace_id: 18e79d9504d13bad79da3f6445311f5a
+      - timestamp: '2026-12-06T16:09:37.488Z'
+        line: 'charge order=o-25f278cc failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
+          connect: connection refused'
+        labels:
+          detected_level: error
+          service_name: payments
+          service_namespace: shop
+          severity_number: '17'
+          severity_text: ERROR
+          span_id: 0d92fab12157fecb
+          trace_id: f9db5942af08d09356017c5508c3f96e
+      - timestamp: '2026-12-06T16:09:37.438Z'
+        line: cache refresh key=card-bin:473322 ttl=300s
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:37.388Z'
+        line: cache refresh key=card-bin:463375 ttl=300s
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:37.338Z'
+        line: charge order=o-9fe49162 status=200 latency_ms=130
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 4ce6a5c9dd480eb7
+          trace_id: 3b768d5b4e603756daccbede74a5923d
+      - timestamp: '2026-12-06T16:09:37.288Z'
+        line: feature flag smart-retry evaluated=off
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:37.238Z'
+        line: 'charge order=o-b7ca245b failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
+          connect: connection refused'
+        labels:
+          detected_level: error
+          service_name: payments
+          service_namespace: shop
+          severity_number: '17'
+          severity_text: ERROR
+          span_id: 7f92d5a409927c49
+          trace_id: 0293fa1f707ba115e12d1d059557c1bc
+      - timestamp: '2026-12-06T16:09:37.188Z'
+        line: 'charge order=o-1cc3e51a failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
+          connect: connection refused'
+        labels:
+          detected_level: error
+          service_name: payments
+          service_namespace: shop
+          severity_number: '17'
+          severity_text: ERROR
+          span_id: 9115933307c3ef76
+          trace_id: abd65e0e1731fda4d1ff3cad6d731bd5
+      - timestamp: '2026-12-06T16:09:37.138Z'
+        line: charge order=o-1829acf2 status=200 latency_ms=129
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 514c97aff2c39c83
+          trace_id: 8db9f618a8a440aced273071e4d03b7f
+      - timestamp: '2026-12-06T16:09:37.088Z'
+        line: pool stats active=8 idle=4
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:36.636Z'
+        line: cache refresh key=card-bin:480955 ttl=300s
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:36.586Z'
+        line: webhook delivered merchant=m-671 attempt=1
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+      - timestamp: '2026-12-06T16:09:36.536Z'
+        line: 'charge order=o-1aea624d failed status=502: risk check unavailable: dial tcp fraud-check.risk.svc.cluster.local:8443:
+          connect: connection refused'
+        labels:
+          detected_level: error
+          service_name: payments
+          service_namespace: shop
+          severity_number: '17'
+          severity_text: ERROR
+          span_id: e49163754f0cfaf5
+          trace_id: 9c271f6ff39e466c1eb28b7e88edfeb5
+      - timestamp: '2026-12-06T16:09:36.486Z'
+        line: charge order=o-e8eeab91 status=200 latency_ms=66
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 53574cb9f6a44658
+          trace_id: bb162ec79e9e11321e07533e66e90689
+      - timestamp: '2026-12-06T16:09:36.436Z'
+        line: webhook delivered merchant=m-222 attempt=1
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+      - timestamp: '2026-12-06T16:09:36.386Z'
+        line: charge order=o-ef47c751 status=200 latency_ms=57
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: 00affd608f0613e4
+          trace_id: 47b46e5ba3393a4517fcaac7c61de74a
+      - timestamp: '2026-12-06T16:09:36.336Z'
+        line: pool stats active=8 idle=2
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:36.286Z'
+        line: feature flag smart-retry evaluated=off
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:36.236Z'
+        line: charge order=o-4d05691d status=200 latency_ms=39
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: aa32d6059f333654
+          trace_id: 26d40233b8dd1c5e4049625521cdfa0b
+      - timestamp: '2026-12-06T16:09:36.186Z'
+        line: charge order=o-0a37e85a status=200 latency_ms=140
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+          span_id: aaa705d77f9566a9
+          trace_id: 0dbe5cab5568ff7b9f0604b0451556fa
+      - timestamp: '2026-12-06T16:09:36.136Z'
+        line: settlement batch b-5624 queued
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+      - timestamp: '2026-12-06T16:09:36.086Z'
+        line: settlement batch b-6508 queued
+        labels:
+          detected_level: info
+          service_name: payments
+          service_namespace: shop
+          severity_number: '9'
+          severity_text: INFO
+      - timestamp: '2026-12-06T16:09:35.635Z'
+        line: feature flag smart-retry evaluated=on
+        labels:
+          detected_level: debug
+          service_name: payments
+          service_namespace: shop
+          severity_number: '5'
+          severity_text: DEBUG
+      - timestamp: '2026-12-06T16:09:35.585Z'
+        line: slow serializer 89ms for receipt r-103f8f
+        labels:
+          detected_level: warn
+          service_name: payments
+          service_namespace: shop
+          severity_number: '13'
+          severity_text: WARN
   grafana_generate_deeplink:
   - match:
-      datasourceUid: loki
-    result: http://localhost:3000/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22payments%5C%22%7D%22%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%7D%7D%7D&schemaVersion=1
+      datasource_uid: loki
+    result: http://localhost:13000/explore?schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22loki%22%2C%22uid%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22payments%5C%22%7D%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221796569780000%22%2C%22to%22%3A%221796573380000%22%7D%7D%7D

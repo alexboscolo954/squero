@@ -29,7 +29,7 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 - Every Integration is one, or becomes one in Phase 22.
 - _Avoid_: Native integration, connector, direct integration (**Direct** is where the credentials are held, not whose code runs)
 
-**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry: Grafana's, Azure's and Google Cloud's, until Phase 22 replaces each with a Builtin.
+**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry: Azure's and Google Cloud's, until Phase 22 replaces each with a Builtin (Grafana's was replaced in slice 22.2).
 - Its tools and their schemas are the vendor's, kept as a schema snapshot.
 - No new one is added.
 - _Avoid_: Vendor integration (for a Builtin of a vendor's product), plugin
@@ -38,6 +38,11 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 - A Builtin's is the Hub's own, kept as a committed file that a test compares with the code (Phase 22).
 - A change to it is a change to what the model sees, so the evals are rerun.
 - _Avoid_: Schema snapshot (that is a Vendor server's tools, saved because the Hub didn't write them)
+
+**Link tool**: A tool whose whole answer is one URL the Hub may show as an Evidence link.
+- The Hub builds the URL itself, from the Contract's own address of that system. Grafana's `generate_deeplink` is the one today.
+- A Report shows a link only if a Link tool returned exactly it during the Run. A URL in a log line or any other answer is client data, and is dropped.
+- _Avoid_: Deeplink (that is Grafana's word for its own links), source link
 
 **Hub**: The one always-on service that runs every Investigation for every Contract.
 - It receives alerts and serves the Operator in Slack and the web console.
