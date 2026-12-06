@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 2 of 7 slices done (22.0 and 22.1a, 2026-12-06).
+**Status:** grilled 2026-12-06. 3 of 7 slices built (22.0, 22.1a and 22.1b, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial.
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | [22.0](#220-the-decision) | The decision: ADR 0007, the terms, this page | ✅ done |
 | [22.1a](#221a-the-tool-surface-files) | Each Builtin's Tool surface as a committed file, and the test that compares it with the code | ✅ done |
-| [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | Not built: next |
+| [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
 | [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | Not built |
 | [22.3](#223-google-cloud) | Google Cloud as a Builtin | Not built |
 | [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
@@ -133,21 +133,42 @@ Two slices. 22.1a gives every Builtin that exists its Tool surface file, so Data
 | 6 | No links to Datadog in a Report yet | A link is built from an answer's fields; real answers come first |
 | 7 | The owner starts the trial once 22.1b is green on Datadog's documented shapes | The trial's 14 days then go to fixtures, the live read and the Scenario |
 
-**To be built without asking** (said in the grill):
+**Built without asking** (said in the grill):
 - **How far back:** `minutes`, capped at 7 days, as `aws`.
 - **Caps:** 50 rows by default and 100 at most; a log message cut at 1,000 characters; 20 metric series.
 - **Aggregation:** a count, or one percentile or average of one measure, grouped by at most two facets.
 - **An error** is its status and Datadog's message on one line, cut at 200 characters.
-- **Seven sites, none of them the government one.**
-- **The guide advises a service account's token.**
+- **Seven sites, none of them the government ones.**
+- **The setup guide advises a service account's token.**
 - **The Contract block:** `name: datadog`, `site`, `token_secret`, and the optional `tools`.
 
-**What the owner's 14-day trial is for:** fixtures recorded from real answers, one live read, the recorded Scenario and its eval (a cost estimate and the owner's yes first). The code and its unit tests don't wait for it.
+**Built without asking** (found while building):
+- **A `vendor:`, `env:` or `env_secrets:` field under `name: datadog` is refused**, naming the new fields. Datadog never was a Vendor server, so nothing committed breaks.
+- **`search_metrics` filters names in the Hub.** Datadog's list of metrics takes tags, not a name. The older search by name is deprecated.
+- **The guide names only the tools a Contract kept.**
+- **A Scenario saved from a Contract with a `tools` list keeps the list**, so replay offers the same tools.
+- **Each row's own attributes** go to the model as one line of JSON, cut at 500 characters. A metric series keeps its newest 300 points.
+- **A timeout inside Datadog is said.** It answers with some of the rows; the tool's answer says they are not all.
+- **`squero mcp datadog`** runs the server on its own, as for Jira and ServiceNow.
 
-**Known before building:**
+**Built (2026-12-06):**
+- `servers/datadog.py`: the eight tools over Datadog's API with `httpx`. No SDK, and no code from HolmesGPT or OpenSRE.
+- `contracts.py`: the `datadog` block. The API key and application key pair is refused at load.
+- The Hub's list has every tool as a read, and each claims read-only: none needs approval.
+- Health is one monitors search of one row.
+- `tests/fixtures/surface/datadog.json`: its Tool surface.
+- `docs/contracts.md`: [Datadog](../contracts.md#datadog), with setup, scopes, limits and errors.
+
+**Tests:** 99 in `tests/test_datadog.py`, with two Contracts on two sites; 72 mutations, all caught. No existing eval was rerun: no Scenario uses Datadog, and no other Builtin's Tool surface changed.
+
+**What the owner's 14-day trial is for:** fixtures recorded from real answers, one live read, the recorded Scenario and its eval (a cost estimate and the owner's yes first).
+
+**Known limits:**
+- **Built on Datadog's documented answers.** No real organization has been read. To confirm there: the time range as milliseconds, where a span's error and duration sit, and the size of the metric list.
+- **Datadog's two pages disagree on the span limit:** 50 requests a minute, or 300 an hour. The tool says what the answer's header says.
+- **Not checked:** whether a trial may create an access token.
+- **No Scenario yet**, so no eval has seen these tools or their guide.
 - The uncommitted 19.6b work is kept as a patch outside the repo, as a reference. Nothing of it is committed.
-- Read from Datadog's docs, to confirm against a real organization: a search of logs, spans or events is a `POST`; monitors and the metric query are a `GET`; a rate-limited answer carries the seconds until reset.
-- Not checked yet: the endpoint and scope of the metric search, and whether a trial may create an access token.
 
 ## 22.2 Grafana
 
@@ -193,6 +214,6 @@ Two slices. 22.1a gives every Builtin that exists its Tool surface file, so Data
 
 ## Live checks and owed items
 
-- Datadog (22.1): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
+- Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
 - Grafana (22.2): the two Scenarios again from the kind demo, and their eval (a cost estimate and the owner's yes first).
 - Google Cloud (22.3) and Azure (22.4): each Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).

@@ -15,6 +15,7 @@ Fields for the cluster agents are in [client-cluster.md](client-cluster.md), opt
 - [Deploy verification](#deploy-verification)
 - [Similar incidents](#similar-incidents)
 - [Teachings](#teachings)
+- [Datadog](#datadog)
 - [Vendor integrations](#vendor-integrations)
 - [Azure](#azure)
 - [Google Cloud](#google-cloud)
@@ -1094,6 +1095,117 @@ They appear under the heading *Teachings from the Operator*. They override the a
 - Save as Scenario writes the Contract's approved Teachings as of saving.
 - That is not necessarily the ones the Run saw.
 - `expect.recommendations` checks keywords in the Recommendations.
+
+## Datadog
+
+A builtin integration gives the agent the client's Datadog as Evidence: monitors, logs, metrics, traces and events.
+
+It is a Builtin ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)): the Hub calls Datadog's API itself. Datadog's MCP server is not used. Every tool is a read. Triage only: Sizings never come from Datadog's metrics.
+
+### Config
+
+```yaml
+integrations:
+  - name: datadog
+    site: datadoghq.eu              # the organization's Datadog site
+    token_secret: datadog-token     # a name in secrets.sops.yaml: one access token
+    # tools: [search_monitors, search_logs]   # optional: fewer tools than all eight
+```
+
+| Field | Default | What it does |
+|---|---|---|
+| `site` | none, required | The organization's site, one of the seven below. The token goes to `https://api.<site>` and nowhere else |
+| `token_secret` | none, required | A name in `secrets.sops.yaml`. Its value is one access token, sent as a Bearer header |
+| `tools` | all eight | Fewer tools, by name. It must keep `search_monitors`: the Health check reads it |
+
+The seven sites: `datadoghq.com`, `us3.datadoghq.com`, `us5.datadoghq.com`, `datadoghq.eu`, `ap1.datadoghq.com`, `ap2.datadoghq.com`, `uk1.datadoghq.com`. The government sites are not offered.
+
+What a Contract can't give:
+
+- **A host or a URL.** The site picks it.
+- **An API key and an application key** (`api_key_secret`, `app_key_secret`). They are refused at load.
+  - *Why:* one secret, which Datadog scopes to reads.
+- **A `vendor:`, `env:` or `env_secrets:` field.** Datadog was never a Vendor server.
+
+### Set it up
+
+1. **Create an access token** in the client's Datadog. A service account's token is best: it doesn't leave with a person. A personal access token works too.
+2. **Give it read scopes only**, one per tool you keep:
+
+   | Scope | Tools |
+   |---|---|
+   | `monitors_read` | `search_monitors` |
+   | `logs_read_data` | `search_logs`, `aggregate_logs` |
+   | `timeseries_query` | `query_metrics` |
+   | `metrics_read` | `search_metrics` |
+   | `apm_read` | `search_spans`, `aggregate_spans` |
+   | `events_read` | `search_events` |
+
+3. **Add the token** to the Contract's secrets: `sops edit acme/secrets.sops.yaml`, then a line `datadog-token: <the token>`. See [Layout and secrets](#layout-and-secrets).
+4. **Add the block above** to `contract.yaml` and run `squero contracts validate <contracts dir>`.
+5. **Restart the Hub**, then open the console's Health page for the Contract: a `datadog` row says ok, or shows Datadog's error.
+
+The token's scopes are the hard limit. A token with a write scope could still only be read with: the Hub has no tool that writes. Give none anyway.
+
+### What the agent can read
+
+| Tool | What it reads |
+|---|---|
+| `datadog_search_monitors` | Monitors with their status, query and tags |
+| `datadog_search_logs` | Logs matching a log search, newest first |
+| `datadog_aggregate_logs` | A count of logs by up to 2 facets, or one statistic of one measure |
+| `datadog_query_metrics` | One metric query: each series' points |
+| `datadog_search_metrics` | Names of the metrics that reported lately |
+| `datadog_search_spans` | Spans (traces) matching a span search, newest first |
+| `datadog_aggregate_spans` | A count of spans by up to 2 facets, or one statistic, such as the 95th percentile of the duration |
+| `datadog_search_events` | Events: deploys, monitor alerts, changes |
+
+Limits on every read:
+
+| Limit | Value |
+|---|---|
+| How far back | 7 days |
+| Rows in one answer | 50 by default, 100 at most |
+| A log's or an event's message | Cut at 1,000 characters |
+| A row's own attributes | One line of JSON, cut at 500 characters |
+| Metric series in one answer | 20, each with its newest 300 points |
+| Groups per facet | The 20 largest. 100 buckets in one answer |
+| Metric names in one answer | 100 |
+
+The statistics are a count, an average, a median and the 75th, 90th, 95th, 98th and 99th percentiles.
+
+### How a read stays the Hub's own
+
+- **The Hub writes every request.** The path, the method, the host and the time range are fixed in its code.
+- **The model writes the query string only**, in Datadog's own search syntax, and a few bounded values.
+  - *Why no extra scope per Contract:* the Hub can't narrow a query language safely. The token's organization and its scopes are the boundary.
+- **A redirect is never followed.** The token goes to `api.<site>` only.
+- **Nothing is retried.** On Datadog's rate limit the tool fails and says how many seconds until the limit resets. The agent goes on with other Evidence.
+- What comes back is redacted and masked like every other tool's output.
+
+### If a read goes wrong
+
+| What you see | What it means |
+|---|---|
+| `Datadog error 401: ...` | The token is wrong or has expired |
+| `Datadog error 403: ...` | The token lacks the tool's scope, or it belongs to another site |
+| `Datadog error 400: ...` | Datadog could not read the query. Its message says why |
+| `Datadog's rate limit is reached: it resets in N seconds. ...` | Too many reads of that kind. The tool was not retried |
+| `Datadog error 302: Found` | Something between the Hub and Datadog sent it elsewhere. It was not followed |
+| `Datadog error: its answer was not the API's` | A page came back, not data: a proxy, or a sign-in page |
+| `Datadog unreachable: ...` | No connection, or no answer in 20 seconds |
+
+An error shows Datadog's status and its message on one line, cut at 200 characters. It never shows the token.
+
+### Known limits
+
+- **Built on Datadog's documented answers.** A real organization has not been read yet. Still to confirm there: the time range as milliseconds, where a span's error and duration sit, and how many metrics one answer lists.
+- **Not confirmed from Datadog's pages:** where an access token is created in Datadog's settings, and whether a trial may create one.
+- **`search_metrics` filters names itself.** Datadog lists the metrics that reported; the Hub keeps the names containing the text. Past 10,000 metrics the answer says so: narrow with tags.
+- **No links to Datadog in a Report yet.**
+- **Not read:** incidents, hosts, dashboards, end users' sessions (RUM) and notebooks.
+- **Two Contracts may name the same organization's token.** Nothing refuses it, as with Jira.
+- A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
 
 ## Vendor integrations
 
