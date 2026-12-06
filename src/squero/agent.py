@@ -45,6 +45,7 @@ from squero.config import Settings
 from squero.contracts import (
     Aws,
     Contract,
+    Datadog,
     Incidents,
     Integration,
     Jira,
@@ -61,6 +62,7 @@ from squero.safety import redact, redact_capped, redact_strings
 from squero.servers import (
     Access,
     aws,
+    datadog,
     incidents,
     jira,
     kubernetes,
@@ -359,6 +361,8 @@ def build_mcp(
             guides.append(servicenow.GUIDE)
         if isinstance(i, Aws):
             guides.append(aws.GUIDE.format(name=i.name, regions=", ".join(i.regions)))
+        if isinstance(i, Datadog):
+            guides.append(datadog.guide(i.tools))
         if isinstance(i, Vendor):
             spec = vendors.VENDORS[i.vendor]
             if spec.guide:
@@ -413,6 +417,8 @@ def probes(contract: Contract) -> list[tuple[str, str | None, dict[str, Any]]]:
             checks.append(("servicenow", "servicenow_search_incidents", day))
         elif isinstance(i, Aws):
             checks.append(("aws", "aws_describe_alarms", {"state": "ALARM"}))
+        elif isinstance(i, Datadog):
+            checks.append(("datadog", f"datadog_{datadog.PROBE}", {"limit": 1}))
         elif isinstance(i, Incidents):
             checks.append(("incidents", "incidents_search", {"keywords": "health", "limit": 1}))
         elif isinstance(i, Sizings):
@@ -478,6 +484,10 @@ def integration_server(
     if isinstance(integration, Aws):
         secret = contract.secret(integration.secret_access_key_secret)
         return aws.build_server(integration.regions, integration.access_key_id, secret), aws.ACCESS
+    if isinstance(integration, Datadog):
+        token = contract.secret(integration.token_secret)
+        server = datadog.build_server(integration.site, token, integration.tools)
+        return server, datadog.access(integration.tools)
     if isinstance(integration, Vendor):
         if snapshots:
             server = vendors.snapshot_server(integration.vendor, integration.name)

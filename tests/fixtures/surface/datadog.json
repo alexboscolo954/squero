@@ -1,0 +1,250 @@
+[
+  {
+    "name": "datadog_aggregate_logs",
+    "description": "Count the logs of the last `minutes` matching Datadog's log search, by up\nto 2 facets (service, status, host, @http.status_code): the 20 largest groups\nof each. Or, with `aggregation` and a `measure` (such as @duration), that\nstatistic of the measure instead of a count.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "group_by": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "aggregation": {
+          "default": "count",
+          "enum": [
+            "count",
+            "avg",
+            "median",
+            "pc75",
+            "pc90",
+            "pc95",
+            "pc98",
+            "pc99"
+          ],
+          "type": "string"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "datadog_aggregate_spans",
+    "description": "Count the spans of the last `minutes` matching Datadog's span search, by up\nto 2 facets (service, resource_name, @http.status_code): the 20 largest\ngroups of each. Or, with `aggregation` and a `measure`, that statistic\ninstead: pc95 of @duration (nanoseconds) by resource_name finds what is slow.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "group_by": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "aggregation": {
+          "default": "count",
+          "enum": [
+            "count",
+            "avg",
+            "median",
+            "pc75",
+            "pc90",
+            "pc95",
+            "pc98",
+            "pc99"
+          ],
+          "type": "string"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "datadog_query_metrics",
+    "description": "One Datadog metric query over the last `minutes`, such as\navg:system.cpu.user{service:checkout} by {host}: each series' points, oldest\nfirst. At most 20 series.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "datadog_search_events",
+    "description": "Datadog events of the last `minutes`, newest first: deploys, monitor\nalerts, changes. `query` is Datadog's event search: source:kubernetes,\nservice:checkout, tags:env:prod. Empty lists them all. At most 100 rows.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "default": "",
+          "type": "string"
+        },
+        "minutes": {
+          "default": 180,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      }
+    }
+  },
+  {
+    "name": "datadog_search_logs",
+    "description": "Logs of the last `minutes` matching Datadog's log search, newest first:\nservice:checkout status:error, @http.status_code:>=500, or quoted words of the\nmessage. At most 100 rows.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "datadog_search_metrics",
+    "description": "Names of the metrics that reported in the last `minutes`, those containing\n`name` (system.cpu, checkout). `tags` narrows to metrics sent with those tags\n(service:checkout, env:prod AND team:shop). At most 100 names.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "",
+          "type": "string"
+        },
+        "tags": {
+          "default": "",
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        }
+      }
+    }
+  },
+  {
+    "name": "datadog_search_monitors",
+    "description": "Monitors of this Contract's Datadog organization with their status (Alert,\nWarn, No Data, OK). `query` is Datadog's monitor search: status:alert,\ntag:service:checkout, or words of a monitor's name. Empty lists them all.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "default": "",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      }
+    }
+  },
+  {
+    "name": "datadog_search_spans",
+    "description": "Spans (traces) of the last `minutes` matching Datadog's span search, newest\nfirst: service:checkout status:error, resource_name:\"GET /cart\",\n@duration:>1s. At most 100 rows.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  }
+]

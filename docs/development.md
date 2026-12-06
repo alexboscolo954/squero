@@ -649,6 +649,7 @@ uv run squero mcp prometheus --contract demo-shop --transport http --port 8765
 | kubernetes | `list_pods`, `describe_pod`, `get_events`, `pod_logs`, `list_deployments`, `describe_deployment` (with rollout history), `recent_changes` (every rollout in the Contract's namespaces on that cluster, with what it changed: images, env var names, Helm chart; plus ArgoCD syncs and Flux Kustomization and HelmRelease releases from the cluster's `gitops_namespaces`); opt-in: `evict_pod`, `scale_deployment`. Each takes a `cluster` from the Contract's clusters |
 | prometheus | `query`, `query_range` (summarized per series), `active_alerts` |
 | runbooks | `runbook_for_alert`, `search_runbooks`, `read_runbook` |
+| datadog | `search_monitors`, `search_logs`, `aggregate_logs`, `query_metrics`, `search_metrics`, `search_spans`, `aggregate_spans`, `search_events`: the Contract's Datadog organization, through Datadog's API |
 | incidents | `search`, `read`: the Contract's own past Triage Reports. Hub only (it reads the Hub's database), so not served by `squero mcp` |
 
 ## Design notes
