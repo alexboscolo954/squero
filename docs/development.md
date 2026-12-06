@@ -659,7 +659,7 @@ How the two Scenarios were recorded (2026-12-06):
 - Through a service account with the three roles [contracts.md](contracts.md#google-cloud) asks for, and the Hub's real path (`build_mcp`).
 - The log answer holds 42 entries in 30,148 characters: the thirty newest errors, the startup lines and Cloud Run's audit entries.
 - **`gcp-who-deployed` needs `read_more`:** who deployed first shows at character 15,788, past the output cap of 8,000.
-- **No trace:** Cloud Trace's API returned none, so the Scenarios hold an empty `list_traces` answer and leave `get_trace` out. Why is not established ([Phase 22](roadmap/phase-22.md#223-google-cloud)).
+- **No trace:** Cloud Trace's API returned none, so the Scenarios hold an empty `list_traces` answer and leave `get_trace` out. The sandbox has no `_Trace` bucket, and Cloud Run's traces are stored only once it exists ([Phase 22](roadmap/phase-22.md#223-google-cloud)). Create it before the next recording.
 
 To record them again:
 
