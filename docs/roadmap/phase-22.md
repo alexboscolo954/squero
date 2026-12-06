@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 5 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); the sandbox stored no traces, so a recording with traces is owed.
+**Status:** grilled 2026-12-06. 5 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); no trace could be read from the sandbox, with or without trace storage, and why is not established.
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -311,7 +311,7 @@ Said in the grill as built without asking:
 - **Six of the seven tools answered** as written: log names, log entries, metric descriptors, time series, PromQL and the trace list.
 - **The three roles are enough.** No MCP Tool User.
 - **The log answer is 30,148 characters for 42 entries.** Who deployed first shows at character 15,788, past the output cap of 8,000: `gcp-who-deployed` needs `read_more` again.
-- **Cloud Trace returned no traces**, because the project stored none (see **Known limits**).
+- **Cloud Trace returned no traces**, here and in a second run with trace storage (see **Known limits**).
 - Billing was linked for about 25 minutes and unlinked again. The service, the service account and its key were deleted. Cloud Run's free tier should cover it; the cost was not measured.
 - The recording holds only the fakes: the project, its number, the deployer, the service account and the service's hosts were mapped, and each file was read before it was committed.
 
@@ -320,11 +320,11 @@ Said in the grill as built without asking:
 - Only these two ran: their tools' schemas, answers and guide changed. No other Scenario sees Google Cloud, and no other Builtin's Tool surface changed.
 
 **Known limits:**
-- **No trace has been read from a real project.** The sandbox stored none, and the Scenarios hold that empty `list_traces` answer and leave `get_trace` out. A read-only look the same day found why:
-  - Cloud Trace stores spans in an observability bucket named `_Trace`. Cloud Run's own request traces don't create it: Google stores them only once it exists ([Trace storage overview](https://docs.cloud.google.com/trace/docs/storage-overview)).
-  - The sandbox has none. Cloud Run marked 122 of the run's 392 requests as sampled, and Cloud Trace answers each of their ids with `404 ... _Trace bucket not found in project ...`.
-  - Nothing wrote spans through the Telemetry API, so that known gap of the Cloud Trace API is not the cause here.
-  - The bucket list itself could not be read: the Observability API is off in the sandbox, and nothing was enabled for the look.
+- **No trace has been read from a real project**, in two live checks (2026-12-06). The Scenarios hold an empty `list_traces` answer and leave `get_trace` out.
+  - **First check, no trace storage.** Cloud Trace stores spans in an observability bucket named `_Trace`. Cloud Run's own request traces don't create it: Google stores them only once it exists ([Trace storage overview](https://docs.cloud.google.com/trace/docs/storage-overview)). The sandbox had none: Cloud Run marked 122 of the run's 392 requests as sampled, and Cloud Trace answered their ids with `404 ... _Trace bucket not found in project ...`.
+  - **Second check, with trace storage.** The Observability API was enabled and `_Trace` created in `us` before the service was deployed. Of 360 requests Cloud Run marked 40 as sampled. `list_traces` still returned none over 20 minutes, and a sampled id answered `404 Trace not found`, 18 minutes after its request. Thirty more requests, sent 25 minutes after the bucket was created, were not readable either.
+  - **Why is not established.** Google lists one known issue that fits: spans written through the Telemetry API can't be read through the Cloud Trace API ([troubleshooting](https://docs.cloud.google.com/trace/docs/troubleshooting)). Whether Cloud Run's own spans are written that way was not checked, nor whether they show in Trace Explorer. A slow first ingestion is not ruled out: billing was unlinked 30 minutes after the bucket was created.
+  - So `list_traces` and `get_trace` rest on Cloud Trace's documented shapes only, and may not see the traces Cloud Run itself makes.
 - **A project without trace storage lists no traces, and nothing says why.** `list_traces` answers with an empty list, as Google does. Only `get_trace` can tell: Cloud Trace answers it with `_Trace bucket not found`, and the tool then says `this project stores no traces` in place of `no trace ... in this project`.
 - **`gcp-who-deployed` depends on thirty errors coming before the audit entries.** With the ten the first, derived copy had (the October answers passed through the Builtin), the trimmed audit entries started inside the output cap and `read_more` was not needed.
 - **The eval exercised the log tool only.** The model called `list_timeseries` once in six runs and the trace tools never, so the metric and trace tools' answers have not been judged by a model.
@@ -360,5 +360,5 @@ Said in the grill as built without asking:
 
 - Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
 - Grafana (22.2): done. The two Scenarios were recorded again from the demo's LGTM image, and their eval passed (2026-12-06).
-- Google Cloud (22.3): recorded live, and the eval of both Scenarios passed (2026-12-06). Owed: a recording with traces. The sandbox needs its `_Trace` bucket first (the Observability API enabled, then the bucket created), with a cost estimate and the owner's yes.
+- Google Cloud (22.3): recorded live, and the eval of both Scenarios passed (2026-12-06). Owed: a trace read from a real project. Two live checks read none, the second with trace storage in place (see 22.3's **Known limits**). No further paid run until the cause is known.
 - Azure (22.4): its Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).

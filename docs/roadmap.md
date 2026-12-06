@@ -17,7 +17,7 @@ This page says where the project is and what comes next. Each phase has its own 
 
 ## Next
 
-1. **22.3's traces**: a recording with traces. The sandbox stored none because it has no `_Trace` bucket, which Cloud Run's traces don't create (see [Phase 22](roadmap/phase-22.md#223-google-cloud)).
+1. **22.3's traces**: why no trace of Cloud Run's can be read through the Cloud Trace API in the sandbox, even with its `_Trace` bucket in place (see [Phase 22](roadmap/phase-22.md#223-google-cloud)). Free reads first; no paid run until the cause is known.
 2. **22.1b's live checks**, inside the owner's 14-day Datadog trial: fixtures from real answers, a live read, a recorded Scenario and its eval (see [Phase 22](roadmap/phase-22.md#221b-the-datadog-builtin)).
 3. 22.4 (Azure) and 22.5 (the registry and the snapshots deleted).
 4. The paid GPU check when the quota allows, and the phase's done-when on real GPUs (see [Phase 17](roadmap/phase-17.md)).
@@ -33,7 +33,7 @@ This page says where the project is and what comes next. Each phase has its own 
 | The Client report in Teams and in Google Chat | 19.4 | A Microsoft 365 account with Workflows, or a Google Workspace one |
 | ServiceNow's past incidents and a filed incident, then a recorded Scenario and its eval | 19.5a, 19.5b | The owner's free Personal Developer Instance; for the eval, a cost estimate and the owner's yes |
 | Datadog: fixtures from real answers, a live read, then a recorded Scenario and its eval | 22.1b | The owner's 14-day Datadog trial; for the eval, a cost estimate and the owner's yes |
-| Google Cloud: a recording with traces. The sandbox stored none: it has no `_Trace` bucket | 22.3 | The Observability API enabled and the bucket created in the sandbox; a cost estimate and the owner's yes first |
+| Google Cloud: a trace read from a real project. Two checks read none, the second with the sandbox's `_Trace` bucket in place | 22.3 | The cause first, by free reads (Trace Explorer, a later read of the API); then a cost estimate and the owner's yes |
 | Spot list prices on GCP | 16.4a | Left for later by the Operator (procedure in the slice) |
 | A Weekly profile's Backtest | 14.4 | Four stored weeks on the lab (12 December if it runs without gaps) |
 | The Monday steps of the Need reads (08:00 and 09:00 UTC) | 14.1a | Still to look at |
