@@ -10,7 +10,7 @@ From Phase 9 it also optimizes each Contract's resources: Sizings for every Work
 
 **Inspirations:** HolmesGPT, OpenSRE and IncidentFox inspire the agent. ScaleOps (first) and Kubex inspire the optimizer. We take their ideas, not their code.
 
-Terms are defined in [`CONTEXT.md`](../../CONTEXT.md). The decisions behind the shape are in [ADR 0002](../adr/0002-hub-and-relay.md) (Hub and Relay), [ADR 0003](../adr/0003-contract-data-in-private-git.md) (Contract data in a private repo) and [ADR 0004](../adr/0004-standing-approval-for-sizing.md) (an in-cluster Actuator applies Sizings under a standing approval).
+Terms are defined in [`CONTEXT.md`](../../CONTEXT.md). The decisions behind the shape are in [ADR 0002](../adr/0002-hub-and-relay.md) (Hub and Relay), [ADR 0003](../adr/0003-contract-data-in-private-git.md) (Contract data in a private repo), [ADR 0004](../adr/0004-standing-approval-for-sizing.md) (an in-cluster Actuator applies Sizings under a standing approval) and [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md) (every Integration is the Hub's own code).
 
 ## Where we start
 
@@ -33,7 +33,7 @@ Terms are defined in [`CONTEXT.md`](../../CONTEXT.md). The decisions behind the 
 | Operator interfaces | Your own Slack workspace, one channel per Contract, with approve buttons. Also a web console |
 | Client delivery | Optional per Contract. A Client report goes when the Operator clicks Send, never with approval controls |
 | Data policy | Set per Contract. Default: no restrictions |
-| Integrations | Hybrid: vendor MCP servers where they're good, our own where they're missing |
+| Integrations | Hybrid: vendor MCP servers where they're good, our own where they're missing. Since 2026-12-06, our own for every one: the Hub calls each vendor's API itself ([ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md), [Phase 22](phase-22.md)) |
 | Contract config | YAML per Contract in one private repo, with SOPS secrets and an age key per Contract |
 | Console | View and act. It shows config read-only and is reachable only over Tailscale |
 | Investigations | Triage, then Question, then Check |
