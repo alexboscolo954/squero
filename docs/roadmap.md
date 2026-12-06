@@ -13,11 +13,11 @@ This page says where the project is and what comes next. Each phase has its own 
 - **Phase 19 (Integrations breadth):** built, with live checks owed: 9 slices (19.1a to 19.1c, 19.2, 19.3, 19.4, 19.5a, 19.5b, 19.6a). 19.6b (Datadog) was superseded by 22.1. New Relic moved to Deferred.
 - **Phase 20 (JVM, Spark and batch):** not grilled yet.
 - **Phase 21 (Console design):** 21.1 to 21.4 in 0.64.0, 21.5 in 0.65.0 (2026-11-22); 21.6 (the page pattern on every page) in 0.66.0 (2026-11-22).
-- **Phase 22 (Integrations as the Hub's own code):** grilled 2026-12-06; 22.0 (the decision, [ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)), 22.1a (each Builtin's Tool surface as a committed file, checked by a test), 22.1b (Datadog as a Builtin: eight read tools over Datadog's API, built on its documented answers), 22.2 (Grafana as a Builtin: ten read tools through Grafana's datasource proxy, checked against a real Grafana; `mcp-grafana` left the image) and 22.3 (Google Cloud as a Builtin: seven read tools over the Logging, Monitoring and Trace APIs, one project per Contract; Google's remote MCP servers are no longer called) built. 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed, 6 of 6. 22.3 was recorded live; its eval is owed. Every Vendor server becomes a Builtin.
+- **Phase 22 (Integrations as the Hub's own code):** grilled 2026-12-06; 22.0 (the decision, [ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)), 22.1a (each Builtin's Tool surface as a committed file, checked by a test), 22.1b (Datadog as a Builtin: eight read tools over Datadog's API, built on its documented answers), 22.2 (Grafana as a Builtin: ten read tools through Grafana's datasource proxy, checked against a real Grafana; `mcp-grafana` left the image) and 22.3 (Google Cloud as a Builtin: seven read tools over the Logging, Monitoring and Trace APIs, one project per Contract; Google's remote MCP servers are no longer called) built. 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed, 6 of 6. 22.3 was recorded live and its eval passed, 6 of 6; its traces are owed. Every Vendor server becomes a Builtin.
 
 ## Next
 
-1. **22.3's eval**: both Google Cloud Scenarios on their live recordings (see [Phase 22](roadmap/phase-22.md#223-google-cloud)). A cost estimate and the owner's yes first. Then why Cloud Trace returned no traces in the sandbox.
+1. **22.3's traces**: why Cloud Trace returned no traces in the sandbox, then a recording with traces (see [Phase 22](roadmap/phase-22.md#223-google-cloud)).
 2. **22.1b's live checks**, inside the owner's 14-day Datadog trial: fixtures from real answers, a live read, a recorded Scenario and its eval (see [Phase 22](roadmap/phase-22.md#221b-the-datadog-builtin)).
 3. 22.4 (Azure) and 22.5 (the registry and the snapshots deleted).
 4. The paid GPU check when the quota allows, and the phase's done-when on real GPUs (see [Phase 17](roadmap/phase-17.md)).
@@ -33,7 +33,7 @@ This page says where the project is and what comes next. Each phase has its own 
 | The Client report in Teams and in Google Chat | 19.4 | A Microsoft 365 account with Workflows, or a Google Workspace one |
 | ServiceNow's past incidents and a filed incident, then a recorded Scenario and its eval | 19.5a, 19.5b | The owner's free Personal Developer Instance; for the eval, a cost estimate and the owner's yes |
 | Datadog: fixtures from real answers, a live read, then a recorded Scenario and its eval | 22.1b | The owner's 14-day Datadog trial; for the eval, a cost estimate and the owner's yes |
-| Google Cloud: the eval of both Scenarios on their live recordings; then traces, which Cloud Trace did not return in the sandbox | 22.3 | For the eval, a cost estimate and the owner's yes; for traces, a read-only look at the sandbox project first |
+| Google Cloud: traces, which Cloud Trace did not return in the sandbox, then a recording with them | 22.3 | A read-only look at the sandbox project first; a cost estimate and the owner's yes before anything is created |
 | Spot list prices on GCP | 16.4a | Left for later by the Operator (procedure in the slice) |
 | A Weekly profile's Backtest | 14.4 | Four stored weeks on the lab (12 December if it runs without gaps) |
 | The Monday steps of the Need reads (08:00 and 09:00 UTC) | 14.1a | Still to look at |
@@ -70,7 +70,7 @@ This page says where the project is and what comes next. Each phase has its own 
 | [19](roadmap/phase-19.md) | Integrations breadth | ✅ built; live checks owed (19.6b superseded by 22.1) |
 | [20](roadmap/phase-20.md) | JVM, Spark and batch | ⏳ grill before building |
 | [21](roadmap/phase-21.md) | Console design: sidebar, Overview, ScaleOps-style pages | ✅ done (0.64.0, 0.65.0, 0.66.0) |
-| [22](roadmap/phase-22.md) | Integrations as the Hub's own code: every Vendor server becomes a Builtin | 🔨 5 of 7 slices (22.0, 22.1a, 22.1b, 22.2, 22.3); 22.1b's live checks and 22.3's eval owed |
+| [22](roadmap/phase-22.md) | Integrations as the Hub's own code: every Vendor server becomes a Builtin | 🔨 5 of 7 slices (22.0, 22.1a, 22.1b, 22.2, 22.3); 22.1b's live checks and 22.3's traces owed |
 
 Releases and dates for every version: [releases](roadmap/releases.md). Decisions that shaped the whole project: [decisions](roadmap/decisions.md).
 

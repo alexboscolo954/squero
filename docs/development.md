@@ -671,7 +671,18 @@ GOOGLE_SERVICE_ACCOUNT_KEY="$(cat key.json)" SQUERO_SCRUB='{"<deployer email>": 
 - The recorder maps the project's id and number and the key's own email to fixed fakes. It writes nothing if a real value survives.
 - **The replay gap stays:** each tool keeps one recorded result whatever its filter or query. A trace is matched on its id.
 
-**Eval: owed.** Both Scenarios, after a cost estimate and the owner's yes.
+The eval (2026-12-06), on `anthropic:claude-opus-5-5` at medium effort, three runs of both Scenarios ([`evals/results/2026-12-06`](../evals/results/2026-12-06)): **6 of 6 passed.**
+
+| Scenario | Run 1 | Run 2 | Run 3 | Budget |
+|---|---|---|---|---|
+| `gcp-cloudrun-bad-timeout` | pass, 4 calls, 25 s | pass, 6 calls, 26 s | pass, 6 calls, 26 s | 12 calls |
+| `gcp-who-deployed` | pass, 3 calls, 16 s | pass, 4 calls, 17 s | pass, 6 calls, 21 s | 8 calls |
+
+- `gcp-cloudrun-bad-timeout` named `bad_rollout` in every run.
+- **Every run called `read_more`**, one to three times. `gcp-who-deployed` can't pass without it.
+- The model read the logs and little else: `list_timeseries` once in six runs, the trace tools never. So this eval says nothing about the metric and trace tools' answers.
+- No call failed, no action was proposed and no link was dropped.
+- The result files don't hold token counts, so the spend isn't recorded here.
 
 ## What a triage looks like
 
