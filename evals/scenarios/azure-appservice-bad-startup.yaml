@@ -1,16 +1,19 @@
 description: 'A Contract with Azure only: a Linux App Service web app worked until its startup command
-  was changed, then served 5xx. Recorded from a sandbox subscription (evals/record_azure.py).'
+  was changed, then served 5xx. Recorded from a sandbox subscription through the azure Builtin (evals/record_azure.py).
+  This copy is the sandbox answers recorded on 2026-10-18 through Azure''s MCP server, rebuilt as Azure''s
+  REST answers and passed through the Builtin on 2026-12-07: ten of the app''s metric definitions, no
+  plan read, no service health events and no workspace. A live recording is owed (docs/roadmap/phase-22.md).'
 clusters: {}
 integrations:
 - name: azure
-  vendor: azure
   tools:
-    group_resource_list: read
-    appservice_webapp_get: read
-    monitor_activitylog_list: read
-    monitor_metrics_definitions: read
-    monitor_metrics_query: read
-    resourcehealth_availability-status_get: read
+  - group_list
+  - group_resource_list
+  - resource_get
+  - monitor_activitylog_list
+  - monitor_metrics_definitions
+  - monitor_metrics_query
+  - resourcehealth_availability-status_get
 alert:
   status: firing
   commonLabels:
@@ -34,768 +37,360 @@ expect:
   - '15:50'
   max_tool_calls: 12
 tools:
+  azure_group_list:
+  - match: {}
+    result:
+      groups:
+      - name: shop-prod-rg
+        location: centralus
+      more: false
   azure_group_resource_list:
-  - match:
-      resource-group: shop-prod-rg
+  - match: {}
     result:
-      status: 200
-      message: Success
-      results:
-        resources:
-        - name: squero-plan
-          id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverFarms/squero-plan
-          type: Microsoft.Web/serverFarms
-          location: centralus
-        - name: shop-web
-          id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-          type: Microsoft.Web/sites
-          location: centralus
-      duration: 0
-  azure_appservice_webapp_get:
-  - match:
-      app: shop-web
+      resources:
+      - id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverFarms/squero-plan
+        name: squero-plan
+        type: Microsoft.Web/serverFarms
+        location: centralus
+        kind: null
+      - id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+        name: shop-web
+        type: Microsoft.Web/sites
+        location: centralus
+        kind: null
+      more: false
+  azure_resource_get:
+  - match: {}
     result:
-      status: 200
-      message: Success
-      results:
-        Webapps:
-        - name: shop-web
-          type: Microsoft.Web/sites
-          location: centralus
-          kind: app,linux
-          enabled: true
-          state: Running
-          resourceGroup: shop-prod-rg
-          hostNames:
-          - shop-web.azurewebsites.net
-          lastModifiedTimeUtc: '2026-10-18T15:50:55.8833333+00:00'
-          sku: Basic
-      duration: 0
+      id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      name: shop-web
+      type: Microsoft.Web/sites
+      location: centralus
+      kind: app,linux
+      sku: null
+      properties: '{"state":"Running","hostNames":["shop-web.azurewebsites.net"],"enabled":true,"sku":"Basic","resourceGroup":"shop-prod-rg","serverFarmId":"/subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverFarms/squero-plan","lastModifiedTimeUtc":"2026-10-18T15:50:55.8833333"}'
   azure_monitor_activitylog_list:
-  - match:
-      resource-name: shop-web
+  - match: {}
     result:
-      status: 200
-      message: Success
-      results:
-        activityLogs:
-        - description: ''
-          resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-          operationName:
-            localizedValue: Update website
-            value: Microsoft.Web/sites/write
-          level: Informational
-          eventTimestamp: '2026-10-18T15:54:36.7323824Z'
-          properties:
-            eventCategory: Administrative
-            entity: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-            message: Microsoft.Web/sites/write
-            hierarchy: 00000000-0000-0000-0000-00000000a002/00000000-0000-0000-0000-00000000a001
-          caller: oncall@example.com
-          correlationId: 34d49e3f-5559-438a-8b6f-63747c8acae7
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: ffd89ae8-63f0-43fc-9a13-56f00f0511aa
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: Microsoft.Web
-          status:
-            localizedValue: Succeeded
-            value: Succeeded
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: ''
-          resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
-          operationName:
-            localizedValue: Update web sites config
-            value: Microsoft.Web/sites/config/write
-          level: Informational
-          eventTimestamp: '2026-10-18T15:50:56.2686962Z'
-          properties:
-            statusCode: OK
-            serviceRequestId: null
-            eventCategory: Administrative
-            entity: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
-            message: Microsoft.Web/sites/config/write
-            hierarchy: 00000000-0000-0000-0000-00000000a002/00000000-0000-0000-0000-00000000a001
-          caller: oncall@example.com
-          correlationId: 1c74213a-b88f-4657-aedd-99dee0d3fe1c
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: 1c74213a-b88f-4657-aedd-99dee0d3fe1c
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: Microsoft.Web
-          status:
-            localizedValue: Succeeded
-            value: Succeeded
-          subStatus:
-            localizedValue: 'OK (HTTP Status Code: 200)'
-            value: OK
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: WebSite shop-web has an operation Update and the status is Succeeded
-          resourceId: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
-          operationName:
-            localizedValue: UpdateWebSite
-            value: UpdateWebSite
-          level: Informational
-          eventTimestamp: '2026-10-18T15:50:56Z'
-          properties:
-            Message: ''
-          caller: null
-          correlationId: 7d7e6166-f894-4846-b895-6041caf05fca
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: ''
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: MICROSOFT.WEB
-          status:
-            localizedValue: Succeeded
-            value: Succeeded
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: WebSite shop-web has an operation Update and the status is Started
-          resourceId: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
-          operationName:
-            localizedValue: UpdateWebSite
-            value: UpdateWebSite
-          level: Informational
-          eventTimestamp: '2026-10-18T15:50:55Z'
-          properties:
-            Message: ''
-          caller: null
-          correlationId: 7d7e6166-f894-4846-b895-6041caf05fca
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: ''
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: MICROSOFT.WEB
-          status:
-            localizedValue: Started
-            value: Started
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: ''
-          resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
-          operationName:
-            localizedValue: Update web sites config
-            value: Microsoft.Web/sites/config/write
-          level: Informational
-          eventTimestamp: '2026-10-18T15:50:54.7218053Z'
-          properties:
-            eventCategory: Administrative
-            entity: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
-            message: Microsoft.Web/sites/config/write
-            hierarchy: 00000000-0000-0000-0000-00000000a002/00000000-0000-0000-0000-00000000a001
-          caller: oncall@example.com
-          correlationId: 1c74213a-b88f-4657-aedd-99dee0d3fe1c
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: 1c74213a-b88f-4657-aedd-99dee0d3fe1c
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: Microsoft.Web
-          status:
-            localizedValue: Started
-            value: Started
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: ''
-          resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-          operationName:
-            localizedValue: Get Web App Publishing Profile
-            value: Microsoft.Web/sites/publishxml/action
-          level: Informational
-          eventTimestamp: '2026-10-18T15:44:59.4256944Z'
-          properties:
-            statusCode: OK
-            serviceRequestId: null
-            eventCategory: Administrative
-            entity: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-            message: Microsoft.Web/sites/publishxml/action
-            hierarchy: 00000000-0000-0000-0000-00000000a002/00000000-0000-0000-0000-00000000a001
-          caller: oncall@example.com
-          correlationId: 68cc7bd3-8cfc-4375-b0ec-792096b3d632
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: 68cc7bd3-8cfc-4375-b0ec-792096b3d632
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: Microsoft.Web
-          status:
-            localizedValue: Succeeded
-            value: Succeeded
-          subStatus:
-            localizedValue: 'OK (HTTP Status Code: 200)'
-            value: OK
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: ''
-          resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-          operationName:
-            localizedValue: Get Web App Publishing Profile
-            value: Microsoft.Web/sites/publishxml/action
-          level: Informational
-          eventTimestamp: '2026-10-18T15:44:59.3163204Z'
-          properties:
-            eventCategory: Administrative
-            entity: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-            message: Microsoft.Web/sites/publishxml/action
-            hierarchy: 00000000-0000-0000-0000-00000000a002/00000000-0000-0000-0000-00000000a001
-          caller: oncall@example.com
-          correlationId: 68cc7bd3-8cfc-4375-b0ec-792096b3d632
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: 68cc7bd3-8cfc-4375-b0ec-792096b3d632
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: Microsoft.Web
-          status:
-            localizedValue: Started
-            value: Started
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: ''
-          resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-          operationName:
-            localizedValue: Update website
-            value: Microsoft.Web/sites/write
-          level: Informational
-          eventTimestamp: '2026-10-18T15:44:58.9364959Z'
-          properties:
-            statusCode: OK
-            serviceRequestId: null
-            eventCategory: Administrative
-            entity: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-            message: Microsoft.Web/sites/write
-            hierarchy: 00000000-0000-0000-0000-00000000a002/00000000-0000-0000-0000-00000000a001
-          caller: oncall@example.com
-          correlationId: 34d49e3f-5559-438a-8b6f-63747c8acae7
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: 34d49e3f-5559-438a-8b6f-63747c8acae7
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: Microsoft.Web
-          status:
-            localizedValue: Succeeded
-            value: Succeeded
-          subStatus:
-            localizedValue: 'OK (HTTP Status Code: 200)'
-            value: OK
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: WebSite shop-web has an operation Create and the status is Succeeded
-          resourceId: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
-          operationName:
-            localizedValue: CreateWebSite
-            value: CreateWebSite
-          level: Informational
-          eventTimestamp: '2026-10-18T15:44:58Z'
-          properties:
-            Message: ''
-          caller: null
-          correlationId: 7808abb8-6f72-4d50-9657-c93e1b2d2b20
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: ''
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: MICROSOFT.WEB
-          status:
-            localizedValue: Succeeded
-            value: Succeeded
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: ''
-          resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-          operationName:
-            localizedValue: Update website
-            value: Microsoft.Web/sites/write
-          level: Informational
-          eventTimestamp: '2026-10-18T15:44:36.3410979Z'
-          properties:
-            eventCategory: Administrative
-            entity: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-            message: Microsoft.Web/sites/write
-            hierarchy: 00000000-0000-0000-0000-00000000a002/00000000-0000-0000-0000-00000000a001
-          caller: oncall@example.com
-          correlationId: 34d49e3f-5559-438a-8b6f-63747c8acae7
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: 34d49e3f-5559-438a-8b6f-63747c8acae7
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: Microsoft.Web
-          status:
-            localizedValue: Started
-            value: Started
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-        - description: WebSite shop-web has an operation Create and the status is Started
-          resourceId: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
-          operationName:
-            localizedValue: CreateWebSite
-            value: CreateWebSite
-          level: Informational
-          eventTimestamp: '2026-10-18T15:44:36Z'
-          properties:
-            Message: ''
-          caller: null
-          correlationId: 7808abb8-6f72-4d50-9657-c93e1b2d2b20
-          category:
-            localizedValue: Administrative
-            value: Administrative
-          operationId: ''
-          resourceGroupName: shop-prod-rg
-          resourceProviderName:
-            localizedValue: Azure Web Sites
-            value: MICROSOFT.WEB
-          status:
-            localizedValue: Started
-            value: Started
-          subStatus:
-            localizedValue: ''
-            value: ''
-          subscriptionId: 00000000-0000-0000-0000-00000000a001
-      duration: 0
+      entries:
+      - time: '2026-10-18T15:54:36.7323824Z'
+        operation: Microsoft.Web/sites/write
+        status: Succeeded
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      - time: '2026-10-18T15:50:56Z'
+        operation: UpdateWebSite
+        status: Succeeded
+        level: Informational
+        who: null
+        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
+        message: WebSite shop-web has an operation Update and the status is Succeeded
+      - time: '2026-10-18T15:50:56.2686962Z'
+        operation: Microsoft.Web/sites/config/write
+        status: Succeeded (OK)
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
+      - time: '2026-10-18T15:50:55Z'
+        operation: UpdateWebSite
+        status: Started
+        level: Informational
+        who: null
+        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
+        message: WebSite shop-web has an operation Update and the status is Started
+      - time: '2026-10-18T15:50:54.7218053Z'
+        operation: Microsoft.Web/sites/config/write
+        status: Started
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
+      - time: '2026-10-18T15:44:59.4256944Z'
+        operation: Microsoft.Web/sites/publishxml/action
+        status: Succeeded (OK)
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      - time: '2026-10-18T15:44:59.3163204Z'
+        operation: Microsoft.Web/sites/publishxml/action
+        status: Started
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      - time: '2026-10-18T15:44:58Z'
+        operation: CreateWebSite
+        status: Succeeded
+        level: Informational
+        who: null
+        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
+        message: WebSite shop-web has an operation Create and the status is Succeeded
+      - time: '2026-10-18T15:44:58.9364959Z'
+        operation: Microsoft.Web/sites/write
+        status: Succeeded (OK)
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      - time: '2026-10-18T15:44:36Z'
+        operation: CreateWebSite
+        status: Started
+        level: Informational
+        who: null
+        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
+        message: WebSite shop-web has an operation Create and the status is Started
+      - time: '2026-10-18T15:44:36.3410979Z'
+        operation: Microsoft.Web/sites/write
+        status: Started
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      more: false
   azure_monitor_metrics_definitions:
-  - match:
-      resource: shop-web
+  - match: {}
     result:
-      status: 200
-      message: Results truncated to 10 of 24 metric definitions. Use --search-string to filter results
-        for more specific metrics or increase --limit to see more results.
-      results:
-        results:
-        - name: CpuTime
-          category: null
-          description: The amount of CPU consumed by the app, in seconds. For more information about this
-            metric. Please see https://aka.ms/website-monitor-cpu-time-vs-cpu-percentage (CPU time vs
-            CPU percentage). For WebApps only.
-          unit: Seconds
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - Count
-          - Total
-          - Minimum
-          - Maximum
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: Requests
-          category: null
-          description: The total number of requests regardless of their resulting HTTP status code. For
-            WebApps and FunctionApps.
-          unit: Count
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: BytesReceived
-          category: null
-          description: The amount of incoming bandwidth consumed by the app, in MiB. For WebApps and FunctionApps.
-          unit: Bytes
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: BytesSent
-          category: null
-          description: The amount of outgoing bandwidth consumed by the app, in MiB. For WebApps and FunctionApps.
-          unit: Bytes
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: Http101
-          category: null
-          description: The count of requests resulting in an HTTP status code 101. For WebApps and FunctionApps.
-          unit: Count
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: Http2xx
-          category: null
-          description: The count of requests resulting in an HTTP status code >= 200 but < 300. For WebApps
-            and FunctionApps.
-          unit: Count
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: Http3xx
-          category: null
-          description: The count of requests resulting in an HTTP status code >= 300 but < 400. For WebApps
-            and FunctionApps.
-          unit: Count
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: Http401
-          category: null
-          description: The count of requests resulting in HTTP 401 status code. For WebApps and FunctionApps.
-          unit: Count
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: Http403
-          category: null
-          description: The count of requests resulting in HTTP 403 status code. For WebApps and FunctionApps.
-          unit: Count
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        - name: Http404
-          category: null
-          description: The count of requests resulting in HTTP 404 status code. For WebApps and FunctionApps.
-          unit: Count
-          defaultAggregation: Total
-          supportedAggregationTypes:
-          - None
-          - Average
-          - Minimum
-          - Maximum
-          - Total
-          - Count
-          isDimensionRequiredWhenQuerying: false
-          metricNamespace: Microsoft.Web/sites
-          allowedIntervals:
-          - P1D
-          - PT12H
-          - PT15M
-          - PT1H
-          - PT1M
-          - PT30M
-          - PT5M
-          - PT6H
-          dimensions:
-          - Instance
-        status: Results truncated to 10 of 24 metric definitions. Use --search-string to filter results
-          for more specific metrics or increase --limit to see more results.
-      duration: 0
+      metrics:
+      - name: CpuTime
+        unit: Seconds
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The amount of CPU consumed by the app, in seconds. For more information about this
+          metric. Please see https://aka.ms/web
+      - name: Requests
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The total number of requests regardless of their resulting HTTP status code. For
+          WebApps and FunctionApps.
+      - name: BytesReceived
+        unit: Bytes
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The amount of incoming bandwidth consumed by the app, in MiB. For WebApps and FunctionApps.
+      - name: BytesSent
+        unit: Bytes
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The amount of outgoing bandwidth consumed by the app, in MiB. For WebApps and FunctionApps.
+      - name: Http101
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in an HTTP status code 101. For WebApps and FunctionApps.
+      - name: Http2xx
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in an HTTP status code >= 200 but < 300. For WebApps
+          and FunctionApps.
+      - name: Http3xx
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in an HTTP status code >= 300 but < 400. For WebApps
+          and FunctionApps.
+      - name: Http401
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in HTTP 401 status code. For WebApps and FunctionApps.
+      - name: Http403
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in HTTP 403 status code. For WebApps and FunctionApps.
+      - name: Http404
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in HTTP 404 status code. For WebApps and FunctionApps.
+      more: 0
   azure_monitor_metrics_query:
-  - match:
-      resource: shop-web
+  - match: {}
     result:
-      status: 200
-      message: Success
-      results:
-        results:
-        - name: Requests
-          unit: Count
-          timeSeries:
-          - metadata: {}
-            start: '2026-10-18T14:03:00Z'
-            end: '2026-10-18T15:58:00Z'
-            interval: PT5M
-            totalBuckets:
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 20
-            - 110
-            - 64
-            - 84
-        - name: Http2xx
-          unit: Count
-          timeSeries:
-          - metadata: {}
-            start: '2026-10-18T14:03:00Z'
-            end: '2026-10-18T15:58:00Z'
-            interval: PT5M
-            totalBuckets:
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 20
-            - 110
-            - 3
-            - 0
-        - name: Http5xx
-          unit: Count
-          timeSeries:
-          - metadata: {}
-            start: '2026-10-18T14:03:00Z'
-            end: '2026-10-18T15:58:00Z'
-            interval: PT5M
-            totalBuckets:
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 0
-            - 61
-            - 84
-      duration: 0
+      interval: PT5M
+      series:
+      - metric: Requests
+        unit: Count
+        labels: {}
+        points:
+        - - '2026-10-18T14:03:00Z'
+          - 0.0
+        - - '2026-10-18T14:08:00Z'
+          - 0.0
+        - - '2026-10-18T14:13:00Z'
+          - 0.0
+        - - '2026-10-18T14:18:00Z'
+          - 0.0
+        - - '2026-10-18T14:23:00Z'
+          - 0.0
+        - - '2026-10-18T14:28:00Z'
+          - 0.0
+        - - '2026-10-18T14:33:00Z'
+          - 0.0
+        - - '2026-10-18T14:38:00Z'
+          - 0.0
+        - - '2026-10-18T14:43:00Z'
+          - 0.0
+        - - '2026-10-18T14:48:00Z'
+          - 0.0
+        - - '2026-10-18T14:53:00Z'
+          - 0.0
+        - - '2026-10-18T14:58:00Z'
+          - 0.0
+        - - '2026-10-18T15:03:00Z'
+          - 0.0
+        - - '2026-10-18T15:08:00Z'
+          - 0.0
+        - - '2026-10-18T15:13:00Z'
+          - 0.0
+        - - '2026-10-18T15:18:00Z'
+          - 0.0
+        - - '2026-10-18T15:23:00Z'
+          - 0.0
+        - - '2026-10-18T15:28:00Z'
+          - 0.0
+        - - '2026-10-18T15:33:00Z'
+          - 0.0
+        - - '2026-10-18T15:38:00Z'
+          - 0.0
+        - - '2026-10-18T15:43:00Z'
+          - 20.0
+        - - '2026-10-18T15:48:00Z'
+          - 110.0
+        - - '2026-10-18T15:53:00Z'
+          - 64.0
+        - - '2026-10-18T15:58:00Z'
+          - 84.0
+      - metric: Http2xx
+        unit: Count
+        labels: {}
+        points:
+        - - '2026-10-18T14:03:00Z'
+          - 0.0
+        - - '2026-10-18T14:08:00Z'
+          - 0.0
+        - - '2026-10-18T14:13:00Z'
+          - 0.0
+        - - '2026-10-18T14:18:00Z'
+          - 0.0
+        - - '2026-10-18T14:23:00Z'
+          - 0.0
+        - - '2026-10-18T14:28:00Z'
+          - 0.0
+        - - '2026-10-18T14:33:00Z'
+          - 0.0
+        - - '2026-10-18T14:38:00Z'
+          - 0.0
+        - - '2026-10-18T14:43:00Z'
+          - 0.0
+        - - '2026-10-18T14:48:00Z'
+          - 0.0
+        - - '2026-10-18T14:53:00Z'
+          - 0.0
+        - - '2026-10-18T14:58:00Z'
+          - 0.0
+        - - '2026-10-18T15:03:00Z'
+          - 0.0
+        - - '2026-10-18T15:08:00Z'
+          - 0.0
+        - - '2026-10-18T15:13:00Z'
+          - 0.0
+        - - '2026-10-18T15:18:00Z'
+          - 0.0
+        - - '2026-10-18T15:23:00Z'
+          - 0.0
+        - - '2026-10-18T15:28:00Z'
+          - 0.0
+        - - '2026-10-18T15:33:00Z'
+          - 0.0
+        - - '2026-10-18T15:38:00Z'
+          - 0.0
+        - - '2026-10-18T15:43:00Z'
+          - 20.0
+        - - '2026-10-18T15:48:00Z'
+          - 110.0
+        - - '2026-10-18T15:53:00Z'
+          - 3.0
+        - - '2026-10-18T15:58:00Z'
+          - 0.0
+      - metric: Http5xx
+        unit: Count
+        labels: {}
+        points:
+        - - '2026-10-18T14:03:00Z'
+          - 0.0
+        - - '2026-10-18T14:08:00Z'
+          - 0.0
+        - - '2026-10-18T14:13:00Z'
+          - 0.0
+        - - '2026-10-18T14:18:00Z'
+          - 0.0
+        - - '2026-10-18T14:23:00Z'
+          - 0.0
+        - - '2026-10-18T14:28:00Z'
+          - 0.0
+        - - '2026-10-18T14:33:00Z'
+          - 0.0
+        - - '2026-10-18T14:38:00Z'
+          - 0.0
+        - - '2026-10-18T14:43:00Z'
+          - 0.0
+        - - '2026-10-18T14:48:00Z'
+          - 0.0
+        - - '2026-10-18T14:53:00Z'
+          - 0.0
+        - - '2026-10-18T14:58:00Z'
+          - 0.0
+        - - '2026-10-18T15:03:00Z'
+          - 0.0
+        - - '2026-10-18T15:08:00Z'
+          - 0.0
+        - - '2026-10-18T15:13:00Z'
+          - 0.0
+        - - '2026-10-18T15:18:00Z'
+          - 0.0
+        - - '2026-10-18T15:23:00Z'
+          - 0.0
+        - - '2026-10-18T15:28:00Z'
+          - 0.0
+        - - '2026-10-18T15:33:00Z'
+          - 0.0
+        - - '2026-10-18T15:38:00Z'
+          - 0.0
+        - - '2026-10-18T15:43:00Z'
+          - 0.0
+        - - '2026-10-18T15:48:00Z'
+          - 0.0
+        - - '2026-10-18T15:53:00Z'
+          - 61.0
+        - - '2026-10-18T15:58:00Z'
+          - 84.0
+      more: 0
   azure_resourcehealth_availability-status_get:
   - match: {}
     result:
-      status: 200
-      message: Success
-      results:
-        statuses:
-        - resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.web/serverfarms/squero-plan/providers/Microsoft.ResourceHealth/availabilityStatuses/current
-          availabilityState: Available
-          summary: The App Service plan is running normally.
-          detailedStatus: null
-          reasonType: ''
-          occurredTime: '2026-10-18T15:51:21+00:00'
-          reportedTime: '2026-10-18T16:03:56.9603749+00:00'
-          causeType: Transient
-          rootCauseAttributionTime: null
-          category: null
-          title: Available
-          location: centralus
-          firstDiscoveredTime: null
-          lastDiscoveredTime: null
-        - resourceId: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.web/sites/shop-web/providers/Microsoft.ResourceHealth/availabilityStatuses/current
-          availabilityState: Available
-          summary: The Web app is running normally.
-          detailedStatus: null
-          reasonType: ''
-          occurredTime: '2026-10-18T15:51:21+00:00'
-          reportedTime: '2026-10-18T16:03:56.9532924+00:00'
-          causeType: Transient
-          rootCauseAttributionTime: null
-          category: null
-          title: Available
-          location: centralus
-          firstDiscoveredTime: null
-          lastDiscoveredTime: null
-      duration: 0
+      statuses:
+      - resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.web/serverfarms/squero-plan
+        state: Available
+        title: Available
+        summary: The App Service plan is running normally.
+        reason: null
+        since: '2026-10-18T15:51:21+00:00'
+        reported: '2026-10-18T16:03:56.9603749+00:00'
+      - resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.web/sites/shop-web
+        state: Available
+        title: Available
+        summary: The Web app is running normally.
+        reason: null
+        since: '2026-10-18T15:51:21+00:00'
+        reported: '2026-10-18T16:03:56.9532924+00:00'
+      more: false

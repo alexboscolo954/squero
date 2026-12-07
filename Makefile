@@ -2,7 +2,7 @@ CLUSTER := squero
 CTX     := kind-$(CLUSTER)
 PG      := pgvector/pgvector:0.8.7-pg17-trixie
 
-.PHONY: console-dev console-types console-check surface lint test db cluster demo lgtm lab lab-grafana integration image snapshots deploy-smoke hub-smoke rbac-check down
+.PHONY: console-dev console-types console-check surface lint test db cluster demo lgtm lab lab-grafana integration image deploy-smoke hub-smoke rbac-check down
 
 lint:
 	uv run ruff check .
@@ -106,11 +106,6 @@ console-check: ## the console app: install, types in sync, typecheck, lint, test
 
 console-dev: ## Vite on 127.0.0.1:5173 against a local Hub (SQUERO_DEV_HUB, SQUERO_DEV_LOGIN)
 	cd console && npm ci --no-fund --no-audit && npm run dev
-
-snapshots: image ## vendors' tool schemas, from the pinned binaries in the image
-	docker run --rm squero:ci integrations snapshot azure --out - \
-	  >src/squero/servers/snapshots/azure.json.tmp
-	mv src/squero/servers/snapshots/azure.json.tmp src/squero/servers/snapshots/azure.json
 
 deploy-smoke: image ## real image + shipped manifests on kind
 	kind load docker-image squero:ci --name $(CLUSTER)

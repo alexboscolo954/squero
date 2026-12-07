@@ -28,7 +28,7 @@ Read next, in this order when you need depth:
 | [`CONTEXT.md`](CONTEXT.md) | The vocabulary. Every domain term is defined here. |
 | [`README.md`](README.md) | The overview: what the Hub, Relay and Actuator are, the quick start, and a map of the docs below. |
 | [`docs/running-the-hub.md`](docs/running-the-hub.md) | Running the Hub: compose stack, Slack, console, Hub MCP server, models and cost, the `SQUERO_*` configuration table. |
-| [`docs/contracts.md`](docs/contracts.md) | The Contract YAML reference (triage side: Masking, GitOps, Jira, ServiceNow, Checks, Teachings, Datadog, Grafana, Google Cloud, vendors, clouds). |
+| [`docs/contracts.md`](docs/contracts.md) | The Contract YAML reference (triage side: Masking, GitOps, Jira, ServiceNow, Checks, Teachings, Datadog, Grafana, Google Cloud, Azure, AWS). |
 | [`docs/optimizer.md`](docs/optimizer.md) | The optimizer: Sizings, policies, prices, Bill check, cost allocation, Savings, the digest. |
 | [`docs/client-cluster.md`](docs/client-cluster.md) | The Relay and the Actuator in a client's cluster, and their settings. |
 | [`docs/safety.md`](docs/safety.md) | The full safety model. |
@@ -59,7 +59,6 @@ uv run ruff format src tests                      # fix formatting
 | `make console-check` | The React console: `npm ci`, regenerate API types, typecheck, lint, test, build (in a Node container) | CI |
 | `make console-types` | Regenerate `console/openapi.json` and `console/src/api-types.ts` from the Hub's OpenAPI | after any API change |
 | `make surface` | Regenerate each Builtin's Tool surface file (`tests/fixtures/surface/*.json`) from the code | after any change to a Builtin's tools; then the evals (section 6, step 5) |
-| `make snapshots` | Regenerate vendor tool-schema snapshots from the pinned binaries in the image | rare |
 | `make cluster demo lab` | The kind demo and the persistent optimizer lab (Prometheus + load generators) | local |
 
 The full unit suite takes about two minutes. The default `pytest` run excludes
@@ -113,9 +112,9 @@ src/squero/
   surface.py       Each Builtin's Tool surface, read from the code for its committed file (22.1a).
   cli.py           The `squero` command.
   servers/         One MCP server per integration: kubernetes, prometheus, runbooks, jira,
-                   servicenow, aws, datadog, grafana, gcp, incidents, sizing, and vendors.py (the registry of vendor
-                   servers, with snapshots/ of their tool schemas; Phase 22 replaces each
-                   with a Builtin and then deletes it, ADR 0007).
+                   servicenow, aws, datadog, grafana, gcp, azure, incidents, sizing, and vendors.py (the registry of
+                   vendor servers, empty since slice 22.4: every Integration is a Builtin,
+                   ADR 0007; slice 22.5 deletes it).
 tests/             pytest. conftest.py has make_contract(); fake_prometheus.py; fixtures/.
 evals/             scenarios/ (recorded tool outputs), results/ (committed runs), record_*.py.
 deploy/            base/ (kustomize), actions/ and gitops/ (RBAC overlays), hub/ (compose stack).
@@ -276,7 +275,7 @@ Docs are for humans first. Every Markdown file follows these rules:
   checks cost money. Give an estimate, wait for a yes, and keep tests on a cheap model
   (`SQUERO_MODEL` overrides the default).
 - **Generated files are not hand-edited**: `uv.lock`, `console/openapi.json`,
-  `console/src/api-types.ts`, `src/squero/servers/snapshots/*.json`,
+  `console/src/api-types.ts`,
   `tests/fixtures/surface/*.json` (`make surface`), and recorded runs in
   `evals/results/`.
 
@@ -309,8 +308,8 @@ the exact request body, parsing, the failure text and that the secret is never s
 wrong place or stored.
 
 **Add an integration.** A Builtin, never a vendor's MCP server (ADR 0007): the registry in
-`servers/vendors.py` takes no new vendor, and Phase 22 deletes it. Follow `servers/aws.py`,
-`servers/servicenow.py`, `servers/datadog.py`, `servers/grafana.py` and `servers/gcp.py`: a typed `Strict` block in `contracts.py`, a `build_server` that
+`servers/vendors.py` is empty and takes no vendor, and slice 22.5 deletes it. Follow `servers/aws.py`,
+`servers/servicenow.py`, `servers/datadog.py`, `servers/grafana.py`, `servers/gcp.py` and `servers/azure.py`: a typed `Strict` block in `contracts.py`, a `build_server` that
 keeps the credential in its closure and calls the vendor's API with `httpx` (no SDK), fixed
 typed tools annotated read-only, `ACCESS`, a `GUIDE`, and a probe in `agent.probes`. The Hub
 writes every request; the host is fixed or the Contract's own `https://` URL; a name that goes into a path is checked and sent as one segment; a redirect is

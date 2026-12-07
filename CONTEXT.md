@@ -26,12 +26,12 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 
 **Builtin**: An Integration whose tools are the Hub's own code: it calls the outside system's API itself, with the Contract's credentials ([ADR 0007](docs/adr/0007-integrations-are-the-hubs-own-code.md)).
 - The Hub writes every request. The model passes values, never a path, a method or a host.
-- Every Integration is one, or becomes one in Phase 22.
+- Every Integration is one, since slice 22.4.
 - _Avoid_: Native integration, connector, direct integration (**Direct** is where the credentials are held, not whose code runs)
 
-**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry: Azure's, until Phase 22 replaces it with a Builtin (Grafana's was replaced in slice 22.2, Google Cloud's in 22.3).
-- Its tools and their schemas are the vendor's, kept as a schema snapshot.
-- No new one is added.
+**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry. None is left: a Builtin replaced Grafana's in slice 22.2, Google Cloud's in 22.3 and Azure's in 22.4.
+- Its tools and their schemas were the vendor's, kept as a schema snapshot.
+- No new one is added. Slice 22.5 deletes the registry.
 - _Avoid_: Vendor integration (for a Builtin of a vendor's product), plugin
 
 **Tool surface**: What the model sees of an Integration's tools: each one's name, description and schema.

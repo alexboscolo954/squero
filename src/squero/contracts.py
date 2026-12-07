@@ -597,6 +597,61 @@ class Gcp(Strict):
         return self
 
 
+AzureTool = Literal[
+    "group_list",
+    "group_resource_list",
+    "resource_get",
+    "monitor_activitylog_list",
+    "monitor_metrics_definitions",
+    "monitor_metrics_query",
+    "monitor_workspace_list",
+    "monitor_workspace_log_query",
+    "resourcehealth_availability-status_get",
+    "resourcehealth_health-events_list",
+]
+AZURE_ID = r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"  # a GUID, as Azure forms them
+AZURE_BUILTIN = (
+    "azure is a Builtin, not a vendor's MCP server (ADR 0007): name the integration `azure` "
+    "and, instead of `vendor`, `env` and `env_secrets`, set `tenant` (was AZURE_TENANT_ID), "
+    "`client_id` (AZURE_CLIENT_ID), `subscription` (AZURE_SUBSCRIPTION_ID), "
+    "`client_secret_secret` (the secret AZURE_CLIENT_SECRET named) and the optional "
+    "`tools`, a list of names"
+)
+
+
+class Azure(Strict):
+    """The Contract's Azure subscription, read-only (slice 22.4): its resources, activity
+    log, metrics, health and logs as Evidence. A Builtin over Azure Resource Manager and
+    the Log Analytics query API (ADR 0007), with a token the Hub takes for the Contract's
+    app registration."""
+
+    name: Literal["azure"]
+    tenant: str = Field(pattern=AZURE_ID)
+    client_id: str = Field(pattern=AZURE_ID)  # the app registration's
+    subscription: str = Field(pattern=AZURE_ID)  # every read is of this one, no other
+    # the app's client secret; the Bill and auth: azure use the app too
+    client_secret_secret: str
+    # fewer tools than all ten; group_list stays: the Health check reads it
+    tools: list[AzureTool] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _not_a_vendor(cls, data: Any) -> Any:
+        if isinstance(data, dict) and {"vendor", "env", "env_secrets"} & set(data):
+            raise ValueError(AZURE_BUILTIN)
+        return data
+
+    @model_validator(mode="after")
+    def _keeps_its_health_check(self) -> "Azure":
+        if self.tools is None:
+            return self
+        if len(set(self.tools)) != len(self.tools):
+            raise ValueError("tools: a tool is listed twice")
+        if "group_list" not in self.tools:
+            raise ValueError("tools must keep group_list: the Health check reads it")
+        return self
+
+
 class Runbooks(Strict):
     name: Literal["runbooks"]  # reads <contract dir>/runbooks
 
@@ -646,6 +701,8 @@ class Vendor(Strict):
             raise ValueError(GRAFANA_BUILTIN)
         if self.vendor == "gcp":  # (22.3)
             raise ValueError(GCP_BUILTIN)
+        if self.vendor == "azure":  # (22.4)
+            raise ValueError(AZURE_BUILTIN)
         if self.vendor not in VENDORS:
             known = ", ".join(sorted(VENDORS)) or "none yet"
             raise ValueError(f"vendor {self.vendor!r} isn't in the Hub's registry ({known})")
@@ -688,6 +745,7 @@ BUILTINS = (
     "datadog",
     "grafana",
     "gcp",
+    "azure",
     "incidents",
     "sizing",
 )
@@ -708,6 +766,7 @@ Integration = Annotated[
     | Annotated[Datadog, Tag("datadog")]
     | Annotated[Grafana, Tag("grafana")]
     | Annotated[Gcp, Tag("gcp")]
+    | Annotated[Azure, Tag("azure")]
     | Annotated[Incidents, Tag("incidents")]
     | Annotated[Sizings, Tag("sizing")]
     | Annotated[Vendor, Tag("vendor")],
@@ -1359,14 +1418,10 @@ class Contract(Strict):
                         f"integration's regions {aws.regions}: add it there"
                     )
         # azure (19.1c): the azure integration's Entra app takes the token
-        if ones := ", ".join(who for who, _, how in stores if how == "azure"):
-            app = self.azure_vendor()
-            has = {*app.env, *app.env_secrets} if app else set()
-            if not {"AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"} <= has:
-                raise ValueError(
-                    f"auth: azure on {ones}: it needs the azure integration's app "
-                    "(AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET)"
-                )
+        if (ones := ", ".join(who for who, _, how in stores if how == "azure")) and (
+            not self.azure()
+        ):
+            raise ValueError(f"auth: azure on {ones}: it needs the azure integration's app")
         # google (19.1c): the gcp integration's service account key (it can't lack it)
         if (ones := ", ".join(who for who, _, how in stores if how == "google")) and (
             not self.gcp()
@@ -1438,10 +1493,8 @@ class Contract(Strict):
                 raise ValueError(f"clusters {lacking} set billing: they need a Prometheus")
         return self
 
-    def azure_vendor(self) -> "Vendor | None":
-        return next(
-            (i for i in self.integrations if isinstance(i, Vendor) and i.vendor == "azure"), None
-        )
+    def azure(self) -> "Azure | None":
+        return next((i for i in self.integrations if isinstance(i, Azure)), None)
 
     def gcp(self) -> "Gcp | None":
         return next((i for i in self.integrations if isinstance(i, Gcp)), None)
@@ -1453,7 +1506,7 @@ class Contract(Strict):
         held: list[Literal["aws", "azure", "gcp"]] = []
         if any(isinstance(i, Aws) for i in self.integrations):
             held.append("aws")
-        if self.azure_vendor():
+        if self.azure():
             held.append("azure")
         if self.gcp():
             held.append("gcp")
@@ -1724,6 +1777,10 @@ def identifiers(c: Contract) -> dict[str, str]:
             found[i.access_key_id] = "AWS access key id"
         if isinstance(i, Gcp):
             found[i.project] = "Google Cloud project"
+        if isinstance(i, Azure):
+            found[i.subscription] = "Azure subscription"
+            found[i.tenant] = "Azure tenant"
+            found[i.client_id] = "Azure app"
         if isinstance(i, Vendor):
             for var, value in i.env.items():
                 found[_own_host(value) if "://" in value else value] = f"{i.name} {var}"

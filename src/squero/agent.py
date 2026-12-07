@@ -44,6 +44,7 @@ from squero import embeddings, masking, relay, usage
 from squero.config import Settings
 from squero.contracts import (
     Aws,
+    Azure,
     Contract,
     Datadog,
     Gcp,
@@ -64,6 +65,7 @@ from squero.safety import redact, redact_capped, redact_strings
 from squero.servers import (
     Access,
     aws,
+    azure,
     datadog,
     gcp,
     grafana,
@@ -369,6 +371,8 @@ def build_mcp(
             guides.append(datadog.guide(i.tools))
         if isinstance(i, Gcp):
             guides.append(gcp.guide(i.tools))
+        if isinstance(i, Azure):
+            guides.append(azure.guide(i.tools))
         if isinstance(i, Grafana):
             guides.append(grafana.guide(i.tools))
             if grafana.LINK in grafana.offered(i.tools):  # the one Link tool
@@ -429,6 +433,8 @@ def probes(contract: Contract) -> list[tuple[str, str | None, dict[str, Any]]]:
             checks.append(("grafana", f"grafana_{grafana.PROBE}", {}))
         elif isinstance(i, Gcp):
             checks.append(("gcp", f"gcp_{gcp.PROBE}", {}))
+        elif isinstance(i, Azure):
+            checks.append(("azure", f"azure_{azure.PROBE}", {}))
         elif isinstance(i, Incidents):
             checks.append(("incidents", "incidents_search", {"keywords": "health", "limit": 1}))
         elif isinstance(i, Sizings):
@@ -506,6 +512,15 @@ def integration_server(
         key = contract.secret(integration.key_secret)
         server = gcp.build_server(integration.project, key, integration.tools)
         return server, gcp.access(integration.tools)
+    if isinstance(integration, Azure):
+        server = azure.build_server(
+            integration.tenant,
+            integration.client_id,
+            contract.secret(integration.client_secret_secret),
+            integration.subscription,
+            integration.tools,
+        )
+        return server, azure.access(integration.tools)
     if isinstance(integration, Vendor):
         if snapshots:
             server = vendors.snapshot_server(integration.vendor, integration.name)

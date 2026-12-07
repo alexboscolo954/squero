@@ -386,17 +386,12 @@ def reader(c: Contract, cl: Cluster) -> Callable[[httpx.Client, str, str, str, f
     """The call that reads this cluster's bill, with its credentials bound: (http, tag,
     start, end, now) -> Bill."""
     if c.bill_provider(cl) == "azure":
-        vendor = c.azure_vendor()
-        assert vendor is not None
-
-        def var(name: str) -> str:
-            return vendor.env[name] if name in vendor.env else (
-                c.secret(vendor.env_secrets[name]).get_secret_value()
-            )  # fmt: skip
-
+        app = c.azure()
+        assert app is not None
         return lambda http, tag, start, end, now: azure_fetch(
-            http, var("AZURE_TENANT_ID"), var("AZURE_CLIENT_ID"), var("AZURE_CLIENT_SECRET"),
-            var("AZURE_SUBSCRIPTION_ID"), tag, start, end,
+            http, app.tenant, app.client_id,
+            c.secret(app.client_secret_secret).get_secret_value(),
+            app.subscription, tag, start, end,
         )  # fmt: skip
     if c.bill_provider(cl) == "gcp":
         gcp = c.gcp()
@@ -427,17 +422,12 @@ def spot_reader(
     if c.bill_provider(cl) == "gcp":
         return None
     if c.bill_provider(cl) == "azure":
-        vendor = c.azure_vendor()
-        assert vendor is not None
-
-        def var(name: str) -> str:
-            return vendor.env[name] if name in vendor.env else (
-                c.secret(vendor.env_secrets[name]).get_secret_value()
-            )  # fmt: skip
-
+        app = c.azure()
+        assert app is not None
         return lambda http, tag, start, end, now: azure_spot_fetch(
-            http, var("AZURE_TENANT_ID"), var("AZURE_CLIENT_ID"), var("AZURE_CLIENT_SECRET"),
-            var("AZURE_SUBSCRIPTION_ID"), tag, start, end,
+            http, app.tenant, app.client_id,
+            c.secret(app.client_secret_secret).get_secret_value(),
+            app.subscription, tag, start, end,
         )  # fmt: skip
     aws = next(i for i in c.integrations if isinstance(i, Aws))
     return lambda http, tag, start, end, now: aws_spot_fetch(

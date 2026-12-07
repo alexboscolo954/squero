@@ -1,0 +1,204 @@
+[
+  {
+    "name": "azure_group_list",
+    "description": "The resource groups of this Contract's Azure subscription, with each one's\nlocation. At most 100.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "name": "azure_group_resource_list",
+    "description": "The resources of one resource group, each with its id (what the other tools\ntake as `resource`), type, location and kind. `type` keeps one type, such as\nMicrosoft.Web/sites. At most 100.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource_group": {
+          "type": "string"
+        },
+        "type": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resource_group"
+      ]
+    }
+  },
+  {
+    "name": "azure_monitor_activitylog_list",
+    "description": "The activity log of the last `minutes`, newest first: who did what to which\nresource, when, and whether it succeeded. Config writes, deployments, restarts\nand scaling show here. Give `resource` (an id; its sub-resources count too) or\n`resource_group`, or neither for the whole subscription. At most 100 entries;\nit names the operation, not the new values.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource": {
+          "default": "",
+          "type": "string"
+        },
+        "resource_group": {
+          "default": "",
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      }
+    }
+  },
+  {
+    "name": "azure_monitor_metrics_definitions",
+    "description": "The metrics a resource has: each one's name (what\nazure_monitor_metrics_query takes), unit, usual aggregation and dimensions.\n`search` keeps those whose name or description holds a word. At most 50.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource": {
+          "type": "string"
+        },
+        "search": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resource"
+      ]
+    }
+  },
+  {
+    "name": "azure_monitor_metrics_query",
+    "description": "A resource's metrics over the last `minutes`, by name (up to 10, as\nazure_monitor_metrics_definitions gives them), each as at most 60 points of one\n`aggregation`: total for a count, average or maximum for a level. `split_by`\ngives a series for each value of one dimension, such as Instance. At most 20\nseries.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource": {
+          "type": "string"
+        },
+        "metrics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "aggregation": {
+          "default": "total",
+          "enum": [
+            "total",
+            "average",
+            "minimum",
+            "maximum",
+            "count"
+          ],
+          "type": "string"
+        },
+        "split_by": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resource",
+        "metrics"
+      ]
+    }
+  },
+  {
+    "name": "azure_monitor_workspace_list",
+    "description": "The Log Analytics workspaces of this subscription, each with the id\nazure_monitor_workspace_log_query takes. At most 50.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "name": "azure_monitor_workspace_log_query",
+    "description": "A KQL query over the last `minutes` of one Log Analytics workspace, by the id\nazure_monitor_workspace_list gives: AppServiceConsoleLogs | where\nResultDescription has \"error\" | project TimeGenerated, ResultDescription.\nDon't bound the time: `minutes` does. The query reads that workspace only: no\nworkspace(), app() or resource(). At most 100 rows; a long cell is cut.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "minutes": {
+          "default": 60,
+          "type": "integer"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace",
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "azure_resource_get",
+    "description": "One resource by its id: its name, type, location, kind, SKU and its\nproperties (state, settings, endpoints) without their empty values, cut at\n4,000 characters. Reads web and function apps and their plans, container apps,\nAKS clusters, virtual machines, scale sets and disks, SQL, PostgreSQL and MySQL\nservers, Cosmos DB accounts, Redis caches, storage accounts, and Service Bus\nand Event Hubs namespaces; no other type, and never a key or an app setting.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "resource"
+      ]
+    }
+  },
+  {
+    "name": "azure_resourcehealth_availability-status_get",
+    "description": "Whether Azure's Resource Health sees a resource as Available, Degraded or\nUnavailable, since when, and its reason. Give `resource` (an id) for one, or\n`resource_group` for each resource of a group, or neither for the whole\nsubscription; those not available come first. At most 50.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource": {
+          "default": "",
+          "type": "string"
+        },
+        "resource_group": {
+          "default": "",
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "azure_resourcehealth_health-events_list",
+    "description": "Azure's own service issues, planned maintenance and advisories for this\nsubscription, updated in the last `minutes`: each one's type, status, title,\nservices, regions and times. At most 20.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minutes": {
+          "default": 1440,
+          "type": "integer"
+        }
+      }
+    }
+  }
+]

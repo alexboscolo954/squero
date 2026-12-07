@@ -419,10 +419,10 @@ SUB = "33333333-3333-3333-3333-333333333333"
 AZ_SECRET = "azure~client~secret"
 AZURE = {
     "name": "azure",
-    "vendor": "azure",
-    "tools": {"subscription_list": "read"},
-    "env": {"AZURE_TENANT_ID": TENANT, "AZURE_CLIENT_ID": CLIENT, "AZURE_SUBSCRIPTION_ID": SUB},
-    "env_secrets": {"AZURE_CLIENT_SECRET": "az-secret"},
+    "tenant": TENANT,
+    "client_id": CLIENT,
+    "subscription": SUB,
+    "client_secret_secret": "az-secret",
 }
 
 

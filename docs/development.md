@@ -684,6 +684,42 @@ The eval (2026-12-06), on `anthropic:claude-opus-5-5` at medium effort, three ru
 - No call failed, no action was proposed and no link was dropped.
 - The result files don't hold token counts, so the spend isn't recorded here.
 
+### Azure as a Builtin (2026-12-07)
+
+Slice 22.4 replaced Azure's MCP server (`azmcp`) with the Hub's own `azure` Builtin. Nine tools keep their names, but their arguments, their answers and the guide are the Hub's own now.
+
+**The Azure section above describes the vendor's server.** Its result is history: it was scored on Azure's tools.
+
+What the model sees differently:
+
+- **No subscription or tenant in any call.** The Hub writes the Contract's subscription into every request.
+- **A resource is named by its id**, as `group_resource_list` gives it. Other arguments: `resource_group`, `minutes`, `metrics`, `workspace`, `query`.
+- **Answers are the Hub's own**, not `azmcp`'s `{status, message, results}`.
+- **An activity log entry is trimmed:** when, the operation, its status and level, who, the resource and a message cut at 1,000 characters. The eleven October entries are 3,533 characters through the Builtin, down from 12,052.
+- **`resource_get` reads a resource of sixteen types**, in place of `appservice_webapp_get` and the other reads by product.
+- **Two tools the Scenario had not seen:** `group_list` and, on a live recording, the workspace and log query tools.
+
+How the Scenario stands (2026-12-07):
+
+- **Not recorded live yet.** The sandbox answers of 2026-10-18 were in `azmcp`'s shape. They were rebuilt as Azure's REST answers and passed through the Builtin.
+- So the Scenario holds seven tools: the groups, the group's resources, the web app, the activity log, ten metric definitions, the metrics and the resource health.
+- It has no read of the plan, no service health events and no workspace.
+- It still expects `bad_config` or `bad_rollout`, with `config` and `15:50` in the root cause.
+
+To record it live:
+
+```bash
+AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_SUBSCRIPTION_ID=... AZURE_CLIENT_SECRET=... \
+  SQUERO_SCRUB='{"<caller email>": "oncall@example.com"}' \
+  uv run python evals/record_azure.py <resource group> <app>
+```
+
+- The recorder calls all ten tools through the Hub's real path (`build_mcp`), and the log query only if the subscription has a workspace.
+- It maps the subscription, tenant, app registration, resource group and web app to fixed fakes. It writes nothing if a real value survives, if a tool fails, or if the activity log holds no config write of the app.
+- **The replay gap stays:** each tool keeps one recorded result whatever its arguments. `resource_get` keeps two: the plan, matched on its id, and the web app for any other id.
+
+**Eval: owed.** The tools' schemas, answers and guide changed, so the Scenario is evaluated again once it is recorded live ([Phase 22](roadmap/phase-22.md#224-azure)). Each needs a cost estimate and the owner's yes.
+
 ## What a triage looks like
 
 This is real output from `claude-sonnet-5-5` on the `checkout` scenario: a rollout dropped `DATABASE_URL`. It ran on tool outputs **recorded from the kind demo**, and was replayed.
@@ -750,6 +786,7 @@ uv run squero mcp prometheus --contract demo-shop --transport http --port 8765
 | datadog | `search_monitors`, `search_logs`, `aggregate_logs`, `query_metrics`, `search_metrics`, `search_spans`, `aggregate_spans`, `search_events`: the Contract's Datadog organization, through Datadog's API |
 | grafana | `list_datasources`, `list_loki_label_names`, `list_loki_label_values`, `query_loki_stats`, `query_loki_patterns`, `query_loki_logs`, `search_tempo_traces`, `get_tempo_trace`, `list_tempo_attribute_values`, `generate_deeplink`: the Contract's Grafana, Loki and Tempo through Grafana's datasource proxy |
 | gcp | `list_log_names`, `list_log_entries`, `list_metric_descriptors`, `list_timeseries`, `query_range`, `list_traces`, `get_trace`: the Contract's Google Cloud project, through the Logging, Monitoring and Trace APIs |
+| azure | `group_list`, `group_resource_list`, `resource_get`, `monitor_activitylog_list`, `monitor_metrics_definitions`, `monitor_metrics_query`, `monitor_workspace_list`, `monitor_workspace_log_query`, `resourcehealth_availability-status_get`, `resourcehealth_health-events_list`: the Contract's Azure subscription, through Azure Resource Manager and the Log Analytics query API |
 | incidents | `search`, `read`: the Contract's own past Triage Reports. Hub only (it reads the Hub's database), so not served by `squero mcp` |
 
 ## Design notes

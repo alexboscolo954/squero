@@ -27,7 +27,7 @@ from pydantic import SecretStr
 
 from squero import agent, contracts, masking, teachings
 from squero.config import Settings
-from squero.contracts import Contract, Datadog, Gcp, Grafana, Integration, Vendor
+from squero.contracts import Azure, Contract, Datadog, Gcp, Grafana, Integration, Vendor
 from squero.models import AlertGroup, Investigation
 from squero.safety import redact, redact_strings
 from squero.servers import vendors
@@ -93,6 +93,13 @@ class Replay(Middleware):
 
 
 EVAL_CLUSTER = "kind"  # the Scenarios were recorded on the kind demo
+# The azure block a replay is built with: placeholders, never reached.
+AZURE_REPLAY = {
+    "tenant": "00000000-0000-0000-0000-000000000000",
+    "client_id": "00000000-0000-0000-0000-000000000000",
+    "subscription": "00000000-0000-0000-0000-000000000000",
+    "client_secret_secret": "replay",
+}
 
 
 def scenario_contract(
@@ -124,6 +131,9 @@ def scenario_contract(
         elif isinstance(name, dict) and name.get("name") == "gcp":
             # the same for Google Cloud; a vendor block from before 22.3 is refused by name
             built.append({"project": "replay-project", "key_secret": "replay"} | name)
+        elif isinstance(name, dict) and name.get("name") == "azure":
+            # the same for Azure; a vendor block from before 22.4 is refused by name
+            built.append(AZURE_REPLAY | name)
         elif isinstance(name, dict):  # a vendor
             v = {k: name[k] for k in ("name", "vendor", "tools")} | {"env": name.get("env", {})}
             if spec := vendors.VENDORS.get(name["vendor"]):  # an unknown one: build says so
@@ -169,6 +179,8 @@ def scenario_contract(
             built.append({"name": name, "url": "https://replay.invalid", "token_secret": "replay"})
         elif name == "gcp":  # placeholder: never reached
             built.append({"name": name, "project": "replay-project", "key_secret": "replay"})
+        elif name == "azure":  # placeholder: never reached
+            built.append({"name": name} | AZURE_REPLAY)
         elif name in ("incidents", "sizing"):  # answered from the recording
             built.append({"name": name})
         elif name == "runbooks":
@@ -469,7 +481,7 @@ def integration(i: Integration) -> str | dict[str, Any]:
             {"env": env} if env else {}
         )
     # replay offers the same tools
-    if isinstance(i, Datadog | Gcp | Grafana) and i.tools is not None:
+    if isinstance(i, Azure | Datadog | Gcp | Grafana) and i.tools is not None:
         return {"name": i.name, "tools": list(i.tools)}
     return i.name
 
