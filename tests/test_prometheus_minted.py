@@ -28,6 +28,7 @@ from tests.test_shared_stores import HERE, dns
 from tests.test_usage import _prom
 
 TENANT, APP = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+B_TENANT, B_APP = "bbbbbbbb-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002"
 APP_SECRET = "azure~app~secret"
 WORKSPACE = "acme-metrics-a1b2.eastus.prometheus.monitor.azure.com"
 OTHER = "other-metrics-c3d4.eastus.prometheus.monitor.azure.com"
@@ -39,10 +40,10 @@ AZURE = {"prometheus_url": AMW, "prometheus_auth": "azure"}
 GOOGLED = {"prometheus_url": GMP, "prometheus_auth": "google"}
 AZURE_APP = {
     "name": "azure",
-    "vendor": "azure",
-    "tools": {"subscription_list": "read"},
-    "env": {"AZURE_TENANT_ID": TENANT, "AZURE_CLIENT_ID": APP},
-    "env_secrets": {"AZURE_CLIENT_SECRET": "az"},
+    "tenant": TENANT,
+    "client_id": APP,
+    "subscription": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",  # not what its metrics are read by
+    "client_secret_secret": "az",
 }
 GCP_KEY = {
     "name": "gcp",
@@ -108,7 +109,7 @@ def test_a_clouds_store_is_read_with_a_minted_token_on_a_cluster_or_the_integrat
 AMW_URL = "auth: azure needs an Azure Monitor workspace's query endpoint as prometheus_url"
 GMP_URL = "auth: google needs Google Managed Prometheus as prometheus_url"
 NO_TOKEN = "takes its token with the azure integration's app: no prometheus_user or prometheus_"
-THE_APP = r"it needs the azure integration's app \(AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CL"
+THE_APP = "it needs the azure integration's app"
 ONLY = (GCP_KEY,)
 
 
@@ -122,9 +123,6 @@ ONLY = (GCP_KEY,)
             ONLY,
             "auth: azure on the prometheus integration: " + THE_APP,
         ),
-        # an app without its secret can ask for no token
-        (AZURE, None, ({**AZURE_APP, "env_secrets": {}},), THE_APP),
-        (AZURE, None, ({**AZURE_APP, "env": {"AZURE_CLIENT_ID": APP}},), THE_APP),
         (GOOGLED, None, (AZURE_APP,), "auth: google on cluster 'test': it needs the gcp integrat"),
         (
             {},
@@ -212,13 +210,11 @@ def test_entra_is_asked_once_with_the_app_for_a_read_only_token_and_again_before
         assert (APP_SECRET in r.content.decode()) == (r.url.host == ENTRA)
 
 
-def test_a_tenant_cant_change_where_the_app_secret_goes(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen = cloud(monkeypatch)
-    odd = {**AZURE_APP, "env": {"AZURE_TENANT_ID": "a/../b?c#d", "AZURE_CLIENT_ID": APP}}
-    (t,) = usage.targets(built(AZURE, clouds=(odd,)))
-    usage.Prom(t).instant("up", 0)
-    assert seen[0].url.host == ENTRA and seen[0].url.query == b""
-    assert seen[0].url.raw_path == b"/a%2F..%2Fb%3Fc%23d/oauth2/v2.0/token"
+@pytest.mark.parametrize("tenant", ["a/../b?c#d", "common", TENANT + "/x", ""])
+def test_a_tenant_cant_change_where_the_app_secret_goes(tenant: str) -> None:
+    """The tenant goes into the login's path: the Contract takes a GUID and nothing else."""
+    with pytest.raises(Exception, match="tenant"):
+        built(AZURE, clouds=({**AZURE_APP, "tenant": tenant},))
 
 
 def test_google_is_asked_with_an_assertion_the_key_signed_for_monitoring_read_only(
@@ -402,7 +398,7 @@ def test_one_contracts_app_never_asks_for_anothers_token(monkeypatch: pytest.Mon
         200, json={"access_token": "for-" + parse_qs(r.content.decode())["client_id"][0]}
     )
     seen = cloud(monkeypatch, token=token)
-    theirs = {**AZURE_APP, "env": {"AZURE_TENANT_ID": "b-tenant", "AZURE_CLIENT_ID": "b-app"}}
+    theirs = {**AZURE_APP, "tenant": B_TENANT, "client_id": B_APP}
     a = built(AZURE, cid="a")
     b = built({**AZURE, "prometheus_url": f"https://{OTHER}"}, None, (theirs,), "b", "b" * 40)
     for c in (a, b):
@@ -412,11 +408,11 @@ def test_one_contracts_app_never_asks_for_anothers_token(monkeypatch: pytest.Mon
     assert got == [
         (ENTRA, TENANT, None),
         (WORKSPACE, "api", f"Bearer for-{APP}"),
-        (ENTRA, "b-tenant", None),
-        (OTHER, "api", "Bearer for-b-app"),
+        (ENTRA, B_TENANT, None),
+        (OTHER, "api", f"Bearer for-{B_APP}"),
     ]
     mine, _, others, _ = (r.content.decode() for r in seen)
-    assert "b" * 40 not in mine and "b-app" not in mine
+    assert "b" * 40 not in mine and B_APP not in mine
     assert "azure~app~secret" not in parse_qs(others)["client_secret"][0] and APP not in others
 
 

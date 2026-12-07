@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 5 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3, 2026-12-06). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); no trace could be read from the sandbox, with or without trace storage, and why is not established.
+**Status:** grilled 2026-12-06. 6 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3 on 2026-12-06, 22.4 on 2026-12-07). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); no trace could be read from the sandbox, with or without trace storage, and why is not established. 22.4's live recording and eval are owed.
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -15,7 +15,7 @@
 | [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
 | [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built |
 | [22.3](#223-google-cloud) | Google Cloud as a Builtin; Google's remote MCP servers are no longer called | ✅ built, recorded live; traces owed |
-| [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | Not built |
+| [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | ✅ built; live recording and eval owed |
 | [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
 
 ## Decisions (grill, 2026-12-06)
@@ -336,22 +336,90 @@ Said in the grill as built without asking:
 
 ## 22.4 Azure
 
-**What:** an `azure` Builtin over Azure Resource Manager, Azure Monitor and Log Analytics, with the Entra token the Hub already mints.
+**What:** an `azure` Builtin over Azure Resource Manager and the Log Analytics query API, in place of the `azure` vendor (Azure's MCP server, `azmcp`). It reads one subscription, the Contract's, with a token the Hub asks for with the Contract's app registration.
 
-**Planned:**
-- About twelve tools: resources and their groups, the activity log (a Change), metrics and their definitions, log queries, resource health, and the App Service read the Scenario uses.
-- Still left out, as today: Key Vault, app settings, Cosmos documents.
-- The Bill and Azure Monitor's Prometheus already use the same app. They find it by `Contract.azure_vendor()`, which moves with the block.
-- The Scenario recorded again in the sandbox, after a cost estimate and the owner's yes.
-- `azmcp` leaves the Dockerfile.
+**Decided (grill, 2026-12-07, five decisions, all as recommended):**
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | One subscription per integration, fixed in the Contract block. The Hub puts it in every request, and refuses a resource id of another | A subscription is the client's boundary, so the Hub holds it |
+| 2 | One tool, `resource_get`, reads a resource by its id, for a fixed list of types. Other types are refused | `azmcp` had a read for each product. A list keeps out the types whose body may hold more than settings |
+| 3 | Log queries stay: `monitor_workspace_list` and `monitor_workspace_log_query`. The model writes KQL; the Hub fixes the workspace, the time span and the row limit | Logs are where an app says why it fails. The activity log only says that something changed |
+| 4 | The Hub trims answers: an activity log entry is when, operation, status, level, who, resource and a message cut at 1,000 characters; a resource's properties are cut at 4,000 | The recorded activity log was 12 KB for 11 entries, with the caller's claims and the HTTP request already left out by the recorder |
+| 5 | The Scenario is recorded live in an Azure sandbox, then evaluated. Each spend is asked first | A recording should hold what the new tools return from a real subscription, logs included |
+
+Said in the grill as built without asking:
+
+| What | Value |
+|---|---|
+| The tools | Ten: `group_list`, `group_resource_list`, `resource_get`, `monitor_activitylog_list`, `monitor_metrics_definitions`, `monitor_metrics_query`, `monitor_workspace_list`, `monitor_workspace_log_query`, `resourcehealth_availability-status_get`, `resourcehealth_health-events_list`. Nine keep `azmcp`'s names; `resource_get` is new |
+| The block | `name: azure`, `tenant`, `client_id`, `subscription`, `client_secret_secret`, optional `tools` |
+| The `vendor: azure` block | Refused at load, naming the new fields |
+| Health | One read of the subscription's resource groups. A `tools` list must keep `group_list` |
+| Bounds | 7 days back, 50 entries or rows (100 at most), 20 series of 60 points |
+| Hosts | `login.microsoftonline.com`, `management.azure.com`, `api.loganalytics.azure.com`. Public Azure only |
+| Dropped | Advisor, quotas, App Service deployments and diagnostics, database parameters and schemas, storage containers and tables, health models, web tests |
+| The Bill and Azure Monitor's Prometheus | They follow the new block |
+| `azmcp` | Out of the Dockerfile, the Makefile, hub-smoke and the snapshots |
+
+**Built without asking, beyond that list:**
+- **A resource is named by its whole id**, as `group_resource_list` gives it. The Hub checks its form and its subscription, and sends its own spelling of the path.
+- **`resource_get`'s API version is asked from Azure**, once for each type: the type's default, else its newest that is no preview. No table of versions is kept in the code.
+- **Sixteen types**, not about fifteen: a SQL server and its databases are two.
+- **A workspace must be one the subscription lists.** The Hub asks for the list when it meets an id it hasn't seen.
+- **A KQL query that names another source is refused:** `workspace()`, `app()`, `resource()`, `cluster()`, `database()`, `adx()`, `arg()`, `externaldata`. The check is by the query's words; the app's role is the real limit.
+- **The Hub ends a query with its own row limit** (`| take`), one more than asked, to say when there was more.
+- **Only the first page of a list is read.** `more` says when there was another.
+- **A name with a space or a letter outside ASCII is refused**, in a resource group or a resource.
+- **Extra arguments:** `type` on a group's resources, `search` on metric definitions, `aggregation` and `split_by` on metrics.
+- **Resource health takes a resource, a group or nothing** (the whole subscription), the unavailable ones first.
+- **Service health events** are of the last day by default.
+- **A refused app shows the login's error and Entra's code only.** Entra's description quotes the tenant and the app, so it is left out, as for a Prometheus token (slice 19.1c).
+- **A bad secret fails its own reads, not the Contract's load.** A token is asked when a tool first needs one.
+- **Two tokens**, one for Resource Manager and one for the logs, each kept in memory until a minute before it ends, per Contract. A 401 drops it.
+- **An error is cut at 200 characters; a KQL query is at most 4,000.**
+- **The tenant, the app and the subscription must be GUIDs**, checked when the Contract loads. They are the Contract's identifiers in the check that shared Runbooks name no client.
+- **`Contract.azure_vendor()` became `Contract.azure()`.** An `auth: azure` Prometheus without the `azure` integration is still refused at load.
+- **`make snapshots` and hub-smoke's drift check are gone now**, not in 22.5: no vendor is left to check.
+- **`squero mcp azure`** runs the server on its own.
+
+**Built (2026-12-07):**
+- `servers/azure.py`: the ten tools over Azure's REST APIs with `httpx`. No SDK, and no call to `azmcp`.
+- `contracts.py`: the `azure` block. A `vendor: azure` block is refused under any name, naming the new fields.
+- The Hub's list has every tool as a read, and each claims read-only: none needs approval.
+- **The vendor is gone:** its registry entry, its schema snapshot (62 tools), its binary in the Dockerfile, and its drift check in hub-smoke and `make snapshots`. The registry is empty and `servers/snapshots/` no longer exists.
+- The Bill (`billing.py`) and Azure Monitor's Prometheus token (`usage.py`) read the app from the new block.
+- `evals/record_azure.py` rewritten for the Builtin: it calls all ten tools, and the log query if the subscription has a workspace.
+- The Scenario passed through the Builtin from the sandbox answers of 2026-10-18 (see **Checked**), until it is recorded live.
+- `tests/fixtures/surface/azure.json`: its Tool surface.
+- `docs/contracts.md`: [Azure](../contracts.md#azure), with the app registration, limits, errors and how to move a vendor block over.
+
+**Tests:** 501 in `tests/test_azure.py`, with two Contracts on two subscriptions, each with its own app; 247 mutations, all caught (six needed a new test first, and one showed a line Python 3.12 no longer needs). Every line and branch of `servers/azure.py` runs. The Bill's and Azure Monitor's tests moved to the new block.
+
+**Checked (2026-12-07), free:**
+- Every request's path, parameters and answer shape against Microsoft's REST reference: resource groups, a group's resources, a resource by id, providers, the activity log, metrics and their definitions, resource health, the workspace list and service health events.
+- The sandbox answers of 2026-10-18 were in `azmcp`'s own shape, not Azure's. They were rebuilt as Azure's REST answers, with only the fields the recording held, and passed through the Builtin. The activity log answer is 3,533 characters, down from 12,052.
+
+**Evals:** owed, with the live recording. The tools' schemas, answers and guide changed for the one Azure Scenario. No other Scenario sees Azure, and no other Builtin's Tool surface changed.
+
+**Known limits:**
+- **Not read from a real subscription yet.** The Builtin rests on Azure's documented answers and on the rebuilt October ones. The live recording is owed.
+- **Three things were not checked against Microsoft's reference:** the log query's answer shape (its page could not be read), whether the activity log's field list (`$select`) takes `caller`, and that the API versions used for the workspace list (2023-09-01) and resource health (2022-10-01) are still served. The live recording shows each.
+- **The interim Scenario holds seven of the ten tools:** no service health events, no workspace and no log query, and ten of the web app's metric definitions.
+- **A web app's startup command is not read.** It is in the app's `config`, a resource of its own, which `resource_get` doesn't read. As before, the activity log says the config was written, not what it became.
+- **A Container App's plain environment values are in its properties.** They pass through the Hub's redaction like any tool answer. No type on the list returns a key or a secret's value on a read.
+- **One subscription per Contract, and public Azure only.**
+- **A name with a space, or a letter outside ASCII, can't be read.**
+- **A Contract with a `vendor: azure` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-azure-vendor) has the table.
+- **The registry's code is still there**, empty and unused: the `Vendor` block, the proxies, `squero integrations snapshot`. It goes in 22.5.
 
 ## 22.5 Removal
 
 **What:** what no Integration uses any more is deleted.
 
 **Planned:**
-- `servers/vendors.py`'s registry, proxies, `capture` and `drift`, and its remote-vendor code. (`GoogleKey` already moved, in 22.3.)
-- `servers/snapshots/`, `squero integrations snapshot` and `make snapshots`.
+- `servers/vendors.py`: the registry (empty since 22.4), the proxies, `capture` and `drift`, and its remote-vendor code. (`GoogleKey` already moved, in 22.3.)
+- `squero integrations snapshot`. (`servers/snapshots/` and `make snapshots` already went, in 22.4.)
 - The `Vendor` Contract block, and 19.6a's login path with its tests.
 - `docs/contracts.md`'s Vendor integrations section, and `AGENTS.md`'s map and recipe.
 - Then one release.
@@ -361,4 +429,4 @@ Said in the grill as built without asking:
 - Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
 - Grafana (22.2): done. The two Scenarios were recorded again from the demo's LGTM image, and their eval passed (2026-12-06).
 - Google Cloud (22.3): recorded live, and the eval of both Scenarios passed (2026-12-06). Owed: a trace read from a real project. Two live checks read none, the second with trace storage in place (see 22.3's **Known limits**). No further paid run until the cause is known.
-- Azure (22.4): its Scenario again in its sandbox, and its eval (a cost estimate and the owner's yes first, for both).
+- Azure (22.4): built on the documented answers. Owed: the Scenario recorded live in an Azure sandbox through the Builtin, logs included, and its eval (a cost estimate and the owner's yes first, for both).

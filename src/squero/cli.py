@@ -609,8 +609,8 @@ def _snapshot(vendor: str, check: bool, out: str | None) -> int:
         return 0
     print(diff, end="")
     print(
-        f"\n{vendor}'s tools changed. Regenerate the snapshot (`make snapshots` runs "
-        f"`squero integrations snapshot {vendor}` in the image, where the pinned binary is), "
+        f"\n{vendor}'s tools changed. Regenerate the snapshot (run "
+        f"`squero integrations snapshot {vendor}` where its pinned binary is), "
         "check the Contracts' tool lists and the Scenarios still fit, and commit it.",
         file=sys.stderr,
     )
@@ -684,6 +684,7 @@ def main(argv: list[str] | None = None) -> int:
             "datadog",
             "grafana",
             "gcp",
+            "azure",
         ],
     )
     m.add_argument("--contract", required=True, help="serve this Contract's integration")

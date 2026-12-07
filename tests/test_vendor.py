@@ -77,10 +77,9 @@ CHECK = ["integrations", "snapshot", "fixture", "--check"]
 
 @pytest.fixture
 def snapshots(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """The fixture vendor in the registry, with its snapshot and the real vendors'
-    in a scratch copy (for tests that change or delete one)."""
+    """The fixture vendor in the registry, with its snapshot in a scratch copy (for
+    tests that change or delete it). The registry holds no real vendor since 22.4."""
     monkeypatch.setitem(vendors.VENDORS, "fixture", fixture_spec())
-    shutil.copytree(vendors.SNAPSHOTS, tmp_path, dirs_exist_ok=True)
     shutil.copytree(SNAPSHOTS, tmp_path, dirs_exist_ok=True)
     monkeypatch.setattr(vendors, "SNAPSHOTS", tmp_path)
     return tmp_path
@@ -358,7 +357,7 @@ async def test_a_snapshot_tool_reached_without_a_recording_fails_loudly(snapshot
 def test_snapshot_out_dash_prints_only_the_snapshot(
     snapshots: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """`make snapshots` redirects this from the image straight into the file."""
+    """A caller can redirect this straight into the file."""
     capfd.readouterr()
     assert cli.main(["integrations", "snapshot", "fixture", "--out", "-"]) == 0
     assert capfd.readouterr().out == (SNAPSHOTS / "fixture.json").read_text()
@@ -479,64 +478,18 @@ def test_a_recorded_deeplink_reaches_slack_whole() -> None:
         assert kept == link.replace("&", "&amp;")
 
 
-def test_the_azure_vendor_reads_only_with_the_contracts_service_principal() -> None:
-    spec = vendors.VENDORS["azure"]
-    assert "--read-only" in spec.command and "--disable-proxy-tools" in spec.command
-    tools = {a.split("=", 1)[1] for a in spec.command if a.startswith("--tool=")}
-    for never in (
-        "keyvault_",
-        "extension_",
-        "deploy_",
-        "azureterraform",
-        "cosmos_database_container_item",
-    ):
-        assert not any(t.startswith(never) for t in tools), never
-    assert "appservice_webapp_settings_get-appsettings" not in tools
-    assert spec.fixed_env["AZURE_MCP_COLLECT_TELEMETRY"] == "false"
-    assert spec.fixed_env["AZURE_TOKEN_CREDENTIALS"] == "EnvironmentCredential"
-    assert spec.fixed_env["HOME"] == "/nonexistent"
-    snapshot = json.loads((vendors.SNAPSHOTS / "azure.json").read_text())
-    assert {t["name"] for t in snapshot} == tools  # what the registry asks for, all of it
-    assert all(t["annotations"]["readOnlyHint"] is True for t in snapshot)
-
-
-@pytest.mark.parametrize(
-    "variable",
-    [
-        "AZURE_AUTHORITY_HOST",  # would send the secret to a host the contracts repo picks
-        "AZURE_CLIENT_CERTIFICATE_PATH",  # a Hub file path of its choosing
-        "AZURE_FEDERATED_TOKEN_FILE",
-        "AZURE_TOKEN_CREDENTIALS",  # the registry's: only the service principal
-        "AZURE_MCP_COLLECT_TELEMETRY",
-        "HOME",
-    ],
-)
-def test_an_azure_contract_cannot_set_what_the_registry_owns(variable: str) -> None:
-    azure = {"name": "az", "vendor": "azure", "tools": {"subscription_list": "read"}}
-    with pytest.raises(Exception, match=f"refused: {variable}"):
+def test_a_registry_secret_comes_only_from_secrets_sops(monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = vendors.Spec(
+        fixture_spec().command, frozenset({"TOKEN"}), secret_env=frozenset({"TOKEN"})
+    )
+    monkeypatch.setitem(vendors.VENDORS, "fixture", spec)
+    vendor = {"name": "x", "vendor": "fixture", "tools": {"peek": "read"}}
+    with pytest.raises(Exception, match="TOKEN hold credentials: set them in env_secrets"):
         contracts.build(
-            {"id": "a", "name": "a", "integrations": [{**azure, "env": {variable: "x"}}]}
-        )
-
-
-def test_a_client_secret_comes_only_from_secrets_sops() -> None:
-    azure = {"name": "az", "vendor": "azure", "tools": {"subscription_list": "read"}}
-    with pytest.raises(
-        Exception, match="AZURE_CLIENT_SECRET hold credentials: set them in env_secrets"
-    ):
-        contracts.build(
-            {
-                "id": "a",
-                "name": "a",
-                "integrations": [{**azure, "env": {"AZURE_CLIENT_SECRET": "s"}}],
-            }
+            {"id": "a", "name": "a", "integrations": [{**vendor, "env": {"TOKEN": "s"}}]}
         )
     c = contracts.build(
-        {
-            "id": "a",
-            "name": "a",
-            "integrations": [{**azure, "env_secrets": {"AZURE_CLIENT_SECRET": "sp"}}],
-        }
+        {"id": "a", "name": "a", "integrations": [{**vendor, "env_secrets": {"TOKEN": "sp"}}]}
     )
     assert c.secret_refs() == {"sp"}
 
@@ -558,25 +511,20 @@ def test_the_registry_fixes_variables_over_everything(monkeypatch: pytest.Monkey
     assert seen["FIXED"] == "registry"  # over what the caller passed
 
 
-@pytest.mark.anyio
-async def test_an_azure_scenario_replays_without_the_binary(settings: Settings) -> None:
-    vendor = {"name": "azure", "vendor": "azure", "tools": {"quota_usage_check": "read"}}
-    contract = evals.scenario_contract("", False, [Path("no-runbooks")], {}, [vendor])
-    toolbox = evals.replay_server(contract, settings, {"azure_quota_usage_check": {"usage": 98}})
-    async with MCPAdapter(toolbox.mcp) as adapter:
-        loaded = await agent.load_tools(adapter, toolbox.access)
-    assert [t.name for t in loaded] == ["azure_quota_usage_check"]
-    assert agent.gated(loaded, toolbox.access) == set()
+def test_a_vendors_change_sentence_comes_only_with_its_tool(
+    settings: Settings, snapshots: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A registry entry's Change sentence is in the prompt only when the Contract lists
+    the tool that reads it. (Azure's activity log and Google's audit log: their
+    Builtins' guides, test_azure and test_gcp.)"""
+    sentence = "What changed (a Change): {name}_peek lists them."
+    spec = vendors.Spec(fixture_spec().command, frozenset(), changes=(("peek", sentence),))
+    monkeypatch.setitem(vendors.VENDORS, "fixture", spec)
 
-
-def test_a_clouds_change_sentence_comes_only_with_its_tool(settings: Settings) -> None:
-    """Azure's activity log, named in the prompt only when the Contract lists the
-    tool that reads it. (Google's audit log: the gcp Builtin's guide, test_gcp.)"""
-
-    def prompt(vendor: dict[str, Any]) -> str:
+    def prompt(tools: dict[str, str]) -> str:
+        vendor = {"name": "x", "vendor": "fixture", "tools": tools}
         c = evals.scenario_contract("", False, [Path("no-runbooks")], {}, [vendor])
         return agent.prompt("triage", evals.replay_server(c, settings, {}))
 
-    azure = {"name": "az", "vendor": "azure", "tools": {"monitor_activitylog_list": "read"}}
-    assert "What changed (a Change): az_monitor_activitylog_list" in prompt(azure)
-    assert "activitylog" not in prompt(azure | {"tools": {"monitor_metrics_query": "read"}})
+    assert "What changed (a Change): x_peek lists them." in prompt({"peek": "read"})
+    assert "x_peek" not in prompt({"honest": "read"})

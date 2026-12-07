@@ -34,7 +34,6 @@ from squero.contracts import (
     Cluster,
     Contract,
     Prometheus,
-    Vendor,
     _store,
     amp_region,
     azure_monitor,
@@ -227,28 +226,20 @@ class Minted(httpx.Auth):
         yield request
 
 
-def _var(c: Contract, v: Vendor, name: str) -> SecretStr:
-    """A vendor integration's variable, plain or from the Contract's secrets."""
-    return SecretStr(v.env[name]) if name in v.env else c.secret(v.env_secrets[name])
-
-
 def minted(contract: Contract, how: str) -> Minted:
     """The token for a Contract's Azure Monitor workspace, taken with its azure
     integration's Entra app (client credentials), or for its Google Managed Prometheus,
     with its gcp integration's service account key (the Contract's rules checked both)."""
     if how == "azure":
-        app = contract.azure_vendor()
+        app = contract.azure()
         assert app is not None
-        tenant, client, secret = (
-            _var(contract, app, n)
-            for n in ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET")
-        )
+        secret = contract.secret(app.client_secret_secret)
 
         def entra() -> tuple[str, dict[str, str]]:
-            # the tenant can't change the path it is put in
-            return ENTRA_LOGIN.format(tenant=quote(tenant.get_secret_value(), safe="")), {
+            # the tenant is a GUID (the Contract's rule): it can't change the path
+            return ENTRA_LOGIN.format(tenant=app.tenant), {
                 "grant_type": "client_credentials",
-                "client_id": client.get_secret_value(),
+                "client_id": app.client_id,
                 "client_secret": secret.get_secret_value(),
                 "scope": AZURE_MONITOR_SCOPE,
             }

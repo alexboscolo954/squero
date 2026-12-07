@@ -194,7 +194,7 @@ What a Contract with `azure` or `google` is refused for, at load:
 
 | Refused | Why |
 |---|---|
-| No `azure` integration, or one without its tenant, app id or secret (`azure`) | Its app takes the token. |
+| No `azure` integration (`azure`) | Its app takes the token. |
 | No `gcp` integration (`google`) | Its key takes the token. |
 | Any other URL, a path after it, or `http://` | A token never goes to another host. |
 | A `prometheus_token_secret` or a `prometheus_user` beside it | Nothing else is sent. |
@@ -1008,9 +1008,9 @@ billing: {tag: "squero-cluster=kind"}
 
 - The tag can be any resource tag.
 - It is read from Cost Management: `type: ActualCost`, `PreTaxCost`, the Virtual Machines service, usage charges, a day at a time.
-- It uses the `azure` integration's service principal.
-  - Tenant, client id and subscription come from its `env`.
-  - The client secret comes from `env_secrets`.
+- It uses the `azure` integration's app.
+  - Tenant, client id and subscription are its `tenant`, `client_id` and `subscription`.
+  - The client secret is the one `client_secret_secret` names.
   - It needs Reader or Cost Management Reader.
 - An AKS node pool carries the tag to its scale set.
 - A day without usage reads as 0.

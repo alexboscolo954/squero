@@ -18,8 +18,8 @@ Fields for the cluster agents are in [client-cluster.md](client-cluster.md), opt
 - [Datadog](#datadog)
 - [Grafana](#grafana)
 - [Google Cloud](#google-cloud)
-- [Vendor integrations](#vendor-integrations)
 - [Azure](#azure)
+- [Vendor integrations](#vendor-integrations)
 - [AWS](#aws)
 
 ## Layout and secrets
@@ -1518,155 +1518,215 @@ Before slice 22.3 Google Cloud was a vendor block (`vendor: gcp` with `env` and 
 - **Traces have not been read from a real project.** In two checks Cloud Trace's API returned none of the traces Cloud Run marked as sampled, the second time with the project's `_Trace` bucket in place. The cause is not established, so the two trace tools may not see Cloud Run's own traces. See [Phase 22](roadmap/phase-22.md#223-google-cloud).
 - A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
 
-## Vendor integrations
-
-Besides the builtins, a Contract can turn on a vendor MCP server that the Hub knows.
-
-**Being replaced.** [Phase 22](roadmap/phase-22.md) turns each vendor below into a Builtin with a typed block of its own ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)). Until a vendor's slice ships, its block here still works. No new vendor is added to the registry.
-
-### Config
-
-```yaml
-integrations:
-  - name: azure               # its tools appear as azure_<tool>
-    vendor: azure             # an entry in the Hub's registry (src/squero/servers/vendors.py)
-    env: {AZURE_TENANT_ID: ..., AZURE_CLIENT_ID: ..., AZURE_SUBSCRIPTION_ID: ...}
-    env_secrets: {AZURE_CLIENT_SECRET: azure-client-secret}   # names in secrets.sops.yaml
-    tools: {monitor_metrics_query: read, resourcehealth_availability-status_get: read}
-    probe: {tool: subscription_list, args: {}}                # optional health check
-```
-
-| Field | Example | What it does |
-|---|---|---|
-| `name` | `azure` | Its tools appear as `azure_<tool>` |
-| `vendor` | `azure` | An entry in the Hub's registry (`src/squero/servers/vendors.py`) |
-| `env` | `{AZURE_TENANT_ID: ...}` | Plain variables. Only the ones the registry entry lists are allowed |
-| `env_secrets` | `{AZURE_CLIENT_SECRET: azure-client-secret}` | Variables whose values are names in `secrets.sops.yaml` |
-| `tools` | `{monitor_metrics_query: read}` | The Hub's own list. Only these tools are visible. Each is `read` or `write` |
-| `probe` | `{tool: subscription_list, args: {}}` | Optional health check |
-
-### Rules for every vendor
-
-- The command comes from the Hub's registry. It is an absolute path.
-- It never comes from the contracts repo.
-- The binary ships in the image.
-- `env` and `env_secrets` may set only the variables the registry entry lists.
-  - Anything else is refused when the Contract loads.
-  - Examples of refused names: `LD_PRELOAD`, `PATH`, `NODE_OPTIONS`. These could run code.
-- The process gets only those variables, plus MCP's safe defaults.
-- It never gets the Hub's environment.
-- A tool not listed in `tools` is invisible.
-- A tool needs approval if its list entry says `write`, or if the server doesn't mark it read-only.
-
-A remote vendor runs nothing in the Hub. The Hub calls the vendor's own https servers. None is in the registry since Google Cloud became a Builtin (slice 22.3).
-
-- The urls come from the Hub's registry, never from the contracts repo.
-- A url may take one of the Contract's variables, such as a vendor's site. The registry fixes the values it accepts.
-  - Set it in plain `env`. In `env_secrets` it is refused.
-  - *Why:* the Contract's token follows the url, so a Contract can't send it to a host of its choosing.
-
-Give each Contract its own vendor credentials, scoped to that client.
-
-*Why:* the Hub keeps Contracts apart. But it can't see inside a vendor account that several clients share.
-
-### Schema snapshots
-
-Each registry vendor has a schema snapshot in `src/squero/servers/snapshots/`.
-
-- It holds the tools' names, descriptions, schemas and annotations.
-- So Scenarios with a vendor replay without its binary.
-
-After bumping a vendor's pinned version:
-
-1. Run `make snapshots`. It runs `squero integrations snapshot <vendor>` in the image, where the pinned binary is.
-2. Commit the diff.
-
-Drift checks:
-
-- `--check` fails when the running vendor no longer matches its snapshot.
-- hub-smoke runs it in CI.
-- Drift can't make the Hub less safe. A new tool stays hidden until a Contract lists it. A tool that stops claiming read-only needs approval. Production always uses the live schemas.
-- Only a replay sees an old snapshot, until `make snapshots` runs.
-- The vendor runs with no Contract and no variables for this. So no credential can end up in the file.
-
-A vendor that lists nothing without its login is the exception:
-
-- Set the vendor's own variables in your shell, then run `squero integrations snapshot <vendor>`.
-- Only that vendor's variables are passed on. Nothing else in your environment is.
-- A snapshot that holds one of its secrets is refused and not written.
-- Read the file before committing it: a signed-in tool list may name an org.
-- CI has no login, so it can't check this snapshot for drift. Run `--check` yourself.
-
 ## Azure
 
-**Azure** is a registry vendor, `azure`.
+A builtin integration gives the agent the client's Azure subscription as Evidence: its resources, their activity log, their metrics and health, and its Log Analytics logs. Every tool is a read.
 
-- It is the official [Azure MCP server](https://github.com/microsoft/mcp), `azmcp`.
-- It is pinned in the Dockerfile, and verified against npm's integrity hash.
-- It runs read-only: `--read-only`, so every tool claims read-only.
-- It offers an explicit list of 62 tools.
-
-### What it offers, and what it leaves out
-
-Offered, in these areas:
-
-- subscriptions and resource groups;
-- resource health;
-- Monitor metrics, activity and log queries;
-- Advisor and quotas;
-- AKS clusters and node pools;
-- VMs and scale sets;
-- App Service, Functions and Container Apps;
-- SQL, PostgreSQL, MySQL and Cosmos DB accounts;
-- Redis, Storage, Service Bus and Event Hubs.
-
-Not offered:
-
-- Key Vault (secrets);
-- app settings, which are often connection strings;
-- Cosmos DB documents, which are client data;
-- the tools that deploy, or that build az CLI commands.
-
-The registry also does this:
-
-- It sets the telemetry off.
-- It makes the server use only the Contract's service principal.
-- It never uses the host's `az login`, the VS Code session, or a managed identity.
+It is a Builtin ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)): the Hub calls Azure Resource Manager and the Log Analytics query API itself. Azure's MCP server (`azmcp`) is not used and no longer ships in the image.
 
 ### Config
 
 ```yaml
 integrations:
   - name: azure
-    vendor: azure
-    env: {AZURE_TENANT_ID: <tenant id>, AZURE_CLIENT_ID: <app id>, AZURE_SUBSCRIPTION_ID: <subscription id>}
-    env_secrets: {AZURE_CLIENT_SECRET: azure-client-secret}    # only from secrets.sops.yaml
-    tools: {resourcehealth_availability-status_get: read, monitor_metrics_query: read, quota_usage_check: read}
+    tenant: 00000000-0000-0000-0000-000000000000         # the Entra tenant's id
+    client_id: 00000000-0000-0000-0000-000000000000      # the app registration's id
+    subscription: 00000000-0000-0000-0000-000000000000   # this client's subscription: every read is of it
+    client_secret_secret: azure-client-secret            # a name in secrets.sops.yaml: the app's client secret
+    # tools: [group_list, group_resource_list, monitor_activitylog_list]   # optional: fewer tools
 ```
 
-### Service principal
+| Field | Default | What it does |
+|---|---|---|
+| `tenant` | none, required | The Entra tenant's id, a GUID. The Hub asks Microsoft's login for a token in it |
+| `client_id` | none, required | The app registration's id (its "Application (client) ID"), a GUID |
+| `subscription` | none, required | The subscription's id, a GUID. The Hub puts it in every request. The agent can't name another |
+| `client_secret_secret` | none, required | A name in `secrets.sops.yaml`. Its value is the app's client secret |
+| `tools` | all ten | Fewer tools, by name. It must keep `group_list`: the Health check reads it |
 
-Make a service principal with the **Reader** role on the client's subscription, and nothing more:
+A Contract has one `azure` integration, so one subscription.
+
+The [Bill](optimizer.md) and a Prometheus with `auth: azure` use the same app.
+
+### App registration
+
+Make an app registration with the **Reader** role on the client's subscription, and nothing more:
 
 ```bash
 az ad sp create-for-rbac --name squero-<client> --role Reader --scopes /subscriptions/<id>
 ```
 
+It prints the app's id (`client_id`), its tenant and a password. Put the password in the Contract's `secrets.sops.yaml` under the name `client_secret_secret` gives.
+
+Check it: the Contract's Health shows `azure` once the Hub has read the subscription's resource groups.
+
 What Reader does and doesn't cover:
 
-- Reader reads resources and metrics.
+- Reader reads resources, the activity log, metrics and resource health.
 - Its `*/read` usually covers Log Analytics queries too.
 - A workspace that uses table-level (granular) access also needs **Log Analytics Data Reader** on it. See [Manage access to Log Analytics workspaces](https://learn.microsoft.com/azure/azure-monitor/logs/manage-access#azure-rbac).
 - Reader can't list keys or read app settings. Those are actions, not reads.
 - Reader doesn't query an Azure Monitor workspace's Prometheus metrics: that is a data action. Where a Prometheus uses `auth: azure`, also give the app **Monitoring Data Reader** on that workspace: this app takes the token for it (slice 19.1c). See [Azure Monitor and Google Managed Prometheus](optimizer.md#azure-monitor-and-google-managed-prometheus-azure-google).
+- **Resource health** answers 409 until the subscription has `Microsoft.ResourceHealth` registered (seen in the sandbox, 2026-10-18). Reader can't do that. Ask the client to register it.
 
-Known gaps under Reader:
+Give each Contract its own app, scoped to that client's subscription.
 
-- **Resource health** answers 409 until the subscription has `Microsoft.ResourceHealth` registered. Reader can't do that. Ask the client to register it.
-- `appservice_webapp_deployment_get` is Unauthorized under Reader.
-- The App Service diagnostics detectors return empty tables under Reader. So don't list them.
+### What the agent can read
 
-`src/squero/servers/snapshots/azure.json` lists every tool with its arguments.
+| Tool | What it reads |
+|---|---|
+| `azure_group_list` | The subscription's resource groups, each with its location |
+| `azure_group_resource_list` | One group's resources: id, name, type, location and kind. `type` keeps one type |
+| `azure_resource_get` | One resource by its id: location, kind, SKU and properties (below) |
+| `azure_monitor_activitylog_list` | The activity log of a resource, a group or the subscription, newest first |
+| `azure_monitor_metrics_definitions` | The metrics a resource has: name, unit, default aggregation and dimensions. `search` keeps the matching ones |
+| `azure_monitor_metrics_query` | A resource's metrics by name over a time window |
+| `azure_monitor_workspace_list` | The subscription's Log Analytics workspaces, each with the id a query takes |
+| `azure_monitor_workspace_log_query` | A KQL query in one of those workspaces |
+| `azure_resourcehealth_availability-status_get` | Whether Azure sees a resource as available, and why not. With a group or nothing, each resource's status, the unavailable ones first |
+| `azure_resourcehealth_health-events_list` | Azure's own service issues and maintenance for the subscription |
+
+A resource is named by its id, as `azure_group_resource_list` gives it: `/subscriptions/<id>/resourceGroups/<group>/providers/<namespace>/<type>/<name>`. The Hub checks its form and its subscription before anything is sent.
+
+An activity log entry is trimmed, never sent whole:
+
+- When, the operation, its status, its level, who did it and the resource.
+- Its message, cut at 1,000 characters.
+- **The caller's claims and the HTTP request are never asked for.** The Hub names the fields it wants in the request.
+  - *Why:* in the sandbox recording, the same eleven entries took 12,052 characters as Azure's server returned them, and 3,533 trimmed.
+
+`resource_get` reads these types, and refuses the rest:
+
+| Area | Types |
+|---|---|
+| Web and containers | `Microsoft.Web/sites` (web apps and Functions), `Microsoft.Web/serverfarms`, `Microsoft.App/containerApps`, `Microsoft.ContainerService/managedClusters` |
+| Compute | `Microsoft.Compute/virtualMachines`, `Microsoft.Compute/virtualMachineScaleSets`, `Microsoft.Compute/disks` |
+| Databases | `Microsoft.Sql/servers`, `Microsoft.Sql/servers/databases`, `Microsoft.DBforPostgreSQL/flexibleServers`, `Microsoft.DBforMySQL/flexibleServers`, `Microsoft.DocumentDB/databaseAccounts`, `Microsoft.Cache/redis` |
+| Storage and messaging | `Microsoft.Storage/storageAccounts`, `Microsoft.ServiceBus/namespaces`, `Microsoft.EventHub/namespaces` |
+
+- It gives the resource's location, kind and SKU, and its properties as JSON without the empty fields, cut at 4,000 characters.
+- A resource of another type can still be read through its metrics, its health and its activity log.
+- *Why a fixed list:* a resource's body differs by type. These return no key and no connection string on a read.
+
+`monitor_metrics_query` takes:
+
+| Argument | Values | What it does |
+|---|---|---|
+| `metrics` | 1 to 10 names | As `azure_monitor_metrics_definitions` gives them, such as `Requests` and `Http5xx` |
+| `aggregation` | `total` (default), `average`, `minimum`, `maximum`, `count` | The value of each point |
+| `split_by` | one dimension's name | One series for each value of that dimension, 20 at most |
+
+`monitor_workspace_log_query` runs the agent's KQL in one workspace:
+
+- The workspace is one that `azure_monitor_workspace_list` gives, so one of this subscription's.
+- The time span comes from `minutes`, and the Hub ends the query with its own row limit.
+- A query that names another source is refused: `workspace()`, `app()`, `resource()`, `cluster()`, `database()`, `adx()`, `arg()`, `externaldata`.
+
+Limits on every read:
+
+| Limit | Value |
+|---|---|
+| How far back | 7 days |
+| Activity log entries, or rows of a log query | 50 by default, 100 at most |
+| An entry's message, or a row's cell | Cut at 1,000 characters |
+| A resource's properties | Cut at 4,000 characters |
+| Resource groups, or a group's resources | 100 |
+| Metric names in one query | 10 |
+| Series in one answer | 20 |
+| Points of one series | 60. The grain is set from the minutes asked: 1, 5, 15 or 30 minutes, 1 or 6 hours |
+| Metric definitions | 50 |
+| Workspaces, or health statuses | 50 |
+| Service health events | 20, of the last day by default |
+| Columns of a log query | 50 |
+| A KQL query | 4,000 characters |
+
+An answer says `more` when Azure had more than was shown. Only the first page of a list is read.
+
+The activity log is where a Change shows: the prompt tells the agent to read it for the failing resource, or its group, over the hours before the onset.
+
+### How a read stays the Hub's own
+
+- **The Hub writes every request.** The host is Azure Resource Manager (`management.azure.com`) or the Log Analytics query API (`api.loganalytics.azure.com`), and the path starts with the Contract's `subscription`.
+- **The model writes a KQL query only**, and names: a resource group, a resource id, metric names, a dimension, and a few bounded values. It never names a subscription, a tenant, a path or a host.
+- **A resource id of another subscription is refused** before anything is sent. So is one whose form isn't a resource's.
+- **A name goes into a path or a filter only in its own form:** letters, digits, `-`, `_`, `.`, `(` and `)`.
+- **A workspace is one the subscription itself lists.** The Hub asks Azure for the list when it meets an id it hasn't seen.
+- **Every read is a GET, but the log query,** which Azure takes as a POST. It can only read.
+- **The token is asked by the Hub** with the app's secret, at Microsoft's login (`login.microsoftonline.com`) only: one for Resource Manager and one for the logs.
+- The secret never leaves the Hub. A token is kept in memory until a minute before it ends, per Contract. A 401 drops it.
+- **The app's role is the hard limit.** With Reader on one subscription, a token can't read another, whatever a query says.
+- **A redirect is never followed, and nothing is retried.**
+- What comes back is redacted and masked like every other tool's output.
+
+### If a read goes wrong
+
+| What you see | What it means |
+|---|---|
+| `Azure refused the app (401): invalid_client AADSTS7000215` | The client secret is wrong (`AADSTS7000222`: it has expired) |
+| `Azure refused the app (400): ... AADSTS90002`, `... AADSTS700016` | Microsoft's login doesn't know the tenant, or the app in it |
+| `Azure error 403: AuthorizationFailed ...` | The app lacks Reader on the subscription, or on that resource |
+| `Azure error 404: ...` | No such resource group or resource |
+| `Azure error 409: ...` | Resource health: `Microsoft.ResourceHealth` isn't registered in the subscription |
+| `Azure error 400: ...` | Azure could not read a metric name, a dimension or the KQL. Its message says why |
+| `Azure error 429: ...` | Azure is throttling the app's reads |
+| `that resource is in another subscription: ...` | The id names a subscription that isn't the Contract's |
+| `... is not a type this tool reads: ...` | `resource_get` was asked for a type outside its list |
+| `no such workspace in this subscription: ...` | The workspace id isn't one the subscription lists |
+| `a query reads its own workspace only: ...` | The KQL names another workspace, app, resource or cluster, or a file by URL |
+| `Azure names no API version for ...` | The subscription's provider list doesn't have that type |
+| `Azure error 302: Found` | Something sent the Hub elsewhere. It was not followed |
+| `Azure error: its answer was not the API's` | A page came back, not data: a proxy |
+| `Azure took too long to answer: ...` | No answer in 30 seconds. The agent narrows the query or the minutes |
+| `Azure unreachable: ...`, `Microsoft's login unreachable: ...` | No connection to the API, or to the login |
+
+An error shows the status and Azure's code and message on one line, cut at 200 characters. For a KQL error it is the innermost message. It never shows the secret or a token.
+
+A refused app shows the login's error and Entra's own code, never its description: that one quotes the tenant and the app.
+
+A bad secret fails its own reads and its Health check. The Contract still loads, and the other Contracts are not affected.
+
+### Moving from the azure vendor
+
+Before slice 22.4 Azure was a vendor block (`vendor: azure` with `env` and `env_secrets`). That block is refused when the Contract loads, with a message naming the new fields.
+
+| Before | Now |
+|---|---|
+| `vendor: azure` | Remove it. The integration's `name` is `azure` |
+| `env: {AZURE_TENANT_ID: ...}` | `tenant: ...` |
+| `env: {AZURE_CLIENT_ID: ...}` | `client_id: ...` |
+| `env: {AZURE_SUBSCRIPTION_ID: ...}` | `subscription: ...` |
+| `env_secrets: {AZURE_CLIENT_SECRET: azure-client-secret}` | `client_secret_secret: azure-client-secret` |
+| `tools: {monitor_metrics_query: read, ...}` | `tools: [monitor_metrics_query, ...]`, or leave it out for all ten |
+| `probe: ...` | Remove it. Health reads the resource groups |
+
+- Nine tools keep their names. Their arguments are the Hub's own now: `resource_group`, `resource`, `minutes`, `metrics`, `workspace`, `query`. None takes a subscription or a tenant.
+- `resource_get` is new. It stands in for the reads by product (`appservice_webapp_get`, `aks_cluster_get`, `compute_vm_get`, `sql_server_get` and the like).
+- The other tools of Azure's server are gone (see Known limits).
+- The app, its secret and its Reader role stay as they are. So do the Bill and a Prometheus with `auth: azure`.
+
+### Known limits
+
+- **One subscription per Contract.** A client's other subscriptions are not read.
+- **Public Azure only.** Azure Government and Azure in China are not reached.
+- **Not offered:** Advisor, quotas, App Service deployments and diagnostics, database parameters and schemas, storage containers and tables, Service Bus queues and topics, health models, web tests, a workspace's table list. Key Vault, app settings and Cosmos DB documents were never offered.
+- **A web app's startup command and stack are not read.** They are in its `config`, a resource of its own. The activity log says that the config was written, and by whom, not what it became.
+- **A Container App's plain environment values are in its properties.** They go through the Hub's redaction like any tool answer. Its secrets are not: Azure returns those only to an action.
+- **The activity log names the operation, not the new values.**
+- **Only the first page of a list is read.** `more` says when there was another.
+- **A resource group's or a resource's name with a space, or a letter outside ASCII, is refused.**
+- **A KQL query is checked by its words.** A query that names another source is refused, also when the name is only inside a string. The app's role is what keeps a read inside the subscription.
+- **An API version for `resource_get` is asked from Azure** once for each type: the type's default, else its newest that is no preview.
+- **Built on Azure's documented answers and on the sandbox answers of 2026-10-18.** The log query, the workspace list and the service health events have not been read from a real subscription. See [Phase 22](roadmap/phase-22.md#224-azure).
+- A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
+
+## Vendor integrations
+
+A vendor integration ran a vendor's own MCP server from the Hub's registry. None is left.
+
+- **Every vendor became a Builtin** in [Phase 22](roadmap/phase-22.md) ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)): [Grafana](#grafana) in slice 22.2, [Google Cloud](#google-cloud) in 22.3 and [Azure](#azure) in 22.4.
+- **A block with `vendor:` is refused when the Contract loads.** For those three, the message names the new fields; each section above has a table for moving over.
+- The registry is empty, and no vendor binary ships in the image. No vendor can be added to it.
+- Slice 22.5 deletes the registry and the `vendor` block's code.
 
 ## AWS
 
