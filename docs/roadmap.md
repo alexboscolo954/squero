@@ -17,7 +17,7 @@ This page says where the project is and what comes next. Each phase has its own 
 
 ## Next
 
-1. **22.3's traces**: why no trace of Cloud Run's can be read through the Cloud Trace API in the sandbox, even with its `_Trace` bucket in place (see [Phase 22](roadmap/phase-22.md#223-google-cloud)). Free reads first; no paid run until the cause is known.
+1. **22.3's traces**: why no trace of Cloud Run's can be read through the Cloud Trace API in the sandbox, even with its `_Trace` bucket in place (see [Phase 22](roadmap/phase-22.md#223-google-cloud)). A reread 15 hours later still found no sampled trace, so it is not slow ingestion. Trace Explorer is the free look left; no paid run until the cause is known.
 2. **22.1b's live checks**, inside the owner's 14-day Datadog trial: fixtures from real answers, a live read, a recorded Scenario and its eval (see [Phase 22](roadmap/phase-22.md#221b-the-datadog-builtin)).
 3. **22.4's live recording and eval**: the Azure Scenario recorded from a sandbox subscription through the Builtin, logs included, then evaluated (see [Phase 22](roadmap/phase-22.md#224-azure)). A cost estimate and the owner's yes first, for each.
 4. 22.5 (the empty registry and the `Vendor` block deleted), then one release.
@@ -35,7 +35,7 @@ This page says where the project is and what comes next. Each phase has its own 
 | ServiceNow's past incidents and a filed incident, then a recorded Scenario and its eval | 19.5a, 19.5b | The owner's free Personal Developer Instance; for the eval, a cost estimate and the owner's yes |
 | Datadog: fixtures from real answers, a live read, then a recorded Scenario and its eval | 22.1b | The owner's 14-day Datadog trial; for the eval, a cost estimate and the owner's yes |
 | Azure: the Scenario recorded live through the Builtin (the log query included), then its eval | 22.4 | An Azure sandbox subscription the owner names (under $1 by estimate) and, for the eval, a cost estimate and the owner's yes |
-| Google Cloud: a trace read from a real project. Two checks read none, the second with the sandbox's `_Trace` bucket in place | 22.3 | The cause first, by free reads (Trace Explorer, a later read of the API); then a cost estimate and the owner's yes |
+| Google Cloud: a trace read from a real project. Two checks read none, the second with the sandbox's `_Trace` bucket in place | 22.3 | The cause first (a later read of the API found the same, 2026-12-07; Trace Explorer is not looked at yet); then a cost estimate and the owner's yes |
 | Spot list prices on GCP | 16.4a | Left for later by the Operator (procedure in the slice) |
 | A Weekly profile's Backtest | 14.4 | Four stored weeks on the lab (12 December if it runs without gaps) |
 | The Monday steps of the Need reads (08:00 and 09:00 UTC) | 14.1a | Still to look at |
