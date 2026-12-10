@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. All 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3 on 2026-12-06, 22.4 on 2026-12-07, 22.5 on 2026-12-10). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); no trace could be read from the sandbox, with or without trace storage, and why is not established. 22.4 was recorded live and its eval passed (3 of 3, 2026-12-10).
+**Status:** grilled 2026-12-06. All 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3 on 2026-12-06, 22.4 on 2026-12-07, 22.5 on 2026-12-10). Released in 0.67.0 (2026-12-10). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); no trace could be read from the sandbox, with or without trace storage, and why is not established. 22.4 was recorded live and its eval passed (3 of 3, 2026-12-10).
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -444,7 +444,7 @@ Said in the grill as built without asking:
   - *Why:* a Contract written before Phase 22 should say what to write, not only that it is wrong.
   - Datadog is new on that list. Before, it got that error only under the name `datadog`.
 - **One slice,** not one per file. Nothing deleted here ran in production.
-- **One release after it,** 0.67.0. It does not wait for Datadog's live checks.
+- **One release after it,** 0.67.0. It does not wait for Datadog's live checks. Tagged the same day: the image and the chart were published, signed and verified in the tag run.
 
 **Built without asking:**
 - **Any other `vendor:` is refused** with `the Hub runs no vendor's MCP server (ADR 0007)` and the Builtins' names. Before, it was `isn't in the Hub's registry`.
