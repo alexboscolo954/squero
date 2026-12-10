@@ -19,7 +19,7 @@ Fields for the cluster agents are in [client-cluster.md](client-cluster.md), opt
 - [Grafana](#grafana)
 - [Google Cloud](#google-cloud)
 - [Azure](#azure)
-- [Vendor integrations](#vendor-integrations)
+- [No vendor's MCP server](#no-vendors-mcp-server)
 - [AWS](#aws)
 
 ## Layout and secrets
@@ -55,7 +55,8 @@ Both refuse any file under `shared/` that names a Contract. A name counts as a m
 - its Jira project;
 - its Slack channels;
 - its AWS key id;
-- a vendor setting.
+- its Google Cloud project;
+- its Azure subscription, tenant and app.
 
 The error says which line and what it names. It never prints the value.
 
@@ -1722,14 +1723,22 @@ Before slice 22.4 Azure was a vendor block (`vendor: azure` with `env` and `env_
 - **Resource Health can say `Available` for an app that fails every request.** It did in that read, 18 minutes after a startup command broke the app. The metrics and the logs showed the failure.
 - A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
 
-## Vendor integrations
+## No vendor's MCP server
 
-A vendor integration ran a vendor's own MCP server from the Hub's registry. None is left.
+The Hub runs no vendor's MCP server ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)). Every integration is a Builtin: `kubernetes`, `prometheus`, `runbooks`, `jira`, `servicenow`, `aws`, `datadog`, `grafana`, `gcp`, `azure`, `incidents` or `sizing`.
 
-- **Every vendor became a Builtin** in [Phase 22](roadmap/phase-22.md) ([ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)): [Grafana](#grafana) in slice 22.2, [Google Cloud](#google-cloud) in 22.3 and [Azure](#azure) in 22.4.
-- **A block with `vendor:` is refused when the Contract loads.** For those three, the message names the new fields; each section above has a table for moving over.
-- The registry is empty, and no vendor binary ships in the image. No vendor can be added to it.
-- Slice 22.5 deletes the registry and the `vendor` block's code.
+A block that is no Builtin's stops the Contract from loading. The error depends on the block:
+
+| The block | What the error says |
+|---|---|
+| `vendor:` is `datadog`, `grafana`, `gcp` or `azure`, under any `name` | That it is a Builtin now, and which fields to write |
+| Any other `vendor:` | `vendor 'x': the Hub runs no vendor's MCP server (ADR 0007)`, then the Builtins' names |
+| A `name` that is no Builtin's, with no `vendor:` | `unknown integration 'x'`, then the Builtins' names |
+| An entry that is not a block, like a bare name | `an integration is a block with a name` |
+
+- **Moving an old block over:** [Grafana](#moving-from-the-grafana-vendor), [Google Cloud](#moving-from-the-gcp-vendor) and [Azure](#moving-from-the-azure-vendor) each have a table. Datadog never ran as a vendor: its fields are in [Datadog](#datadog).
+- **Until slice 22.5** a block with `vendor:` named an entry in a registry in the Hub's code, and the Hub ran that vendor's server. The registry, its schema snapshots and the `squero integrations snapshot` command are deleted ([Phase 22](roadmap/phase-22.md#225-removal)).
+- **A Scenario saved with a `vendor:` block can't be replayed.** It is refused with the same error.
 
 ## AWS
 

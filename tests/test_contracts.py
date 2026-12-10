@@ -114,7 +114,7 @@ def change(path: str, value: Any) -> Callable[[dict[str, Any]], None]:
         (change("integrations", [{"name": "runbooks"}]), "the kubernetes integration and clusters"),
         (
             change("integrations", [{"name": "splunk"}]),
-            "integrations.0.vendor: Value error, unknown integration 'splunk'",
+            "integrations.0.unknown: Value error, unknown integration 'splunk'",
         ),
         (
             change("clusters.0.kubeconfig_secret", "prod-kubeconfig"),

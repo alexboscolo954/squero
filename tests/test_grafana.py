@@ -1330,9 +1330,6 @@ def test_the_vendor_is_gone_under_any_name() -> None:
     renamed = {"name": "obs", "vendor": "grafana", "tools": {"list_datasources": "read"}}
     with pytest.raises(Exception, match=NEW_FIELDS):
         contracts.build({"id": "a", "name": "a", "integrations": [renamed]})
-    from squero.servers import vendors
-
-    assert "grafana" not in vendors.VENDORS and not (vendors.SNAPSHOTS / "grafana.json").exists()
     dockerfile = (Path(__file__).parent.parent / "Dockerfile").read_text()
     assert "grafana" not in dockerfile.lower()  # its binary left the image
 

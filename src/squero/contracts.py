@@ -458,6 +458,12 @@ DatadogTool = Literal[
 ]
 
 
+DATADOG_BUILTIN = (
+    "datadog is a Builtin, not a vendor's MCP server (ADR 0007): name the integration "
+    "`datadog`; its fields are `site`, `token_secret` and the optional `tools`"
+)
+
+
 class Datadog(Strict):
     """The Contract's Datadog organization, read-only (slice 22.1b): monitors, logs,
     metrics, traces and events as Evidence. A Builtin over Datadog's API (ADR 0007),
@@ -480,10 +486,7 @@ class Datadog(Strict):
                 "token with read scopes only and name its secret in `token_secret`"
             )
         if {"vendor", "env", "env_secrets"} & set(data):
-            raise ValueError(
-                "datadog is a Builtin, not a vendor's MCP server (ADR 0007): its fields "
-                "are `site`, `token_secret` and the optional `tools`"
-            )
+            raise ValueError(DATADOG_BUILTIN)
         return data
 
     @model_validator(mode="after")
@@ -666,75 +669,38 @@ class Sizings(Strict):
     name: Literal["sizing"]  # the agent reads the Hub's stored Sizings (slice 9.6a)
 
 
-class Probe(Strict):
-    tool: str  # one of the vendor's tools listed `read`
-    args: dict[str, Any] = {}
+class Unknown(Strict):
+    """No Integration: what a block that names no Builtin is read as, to be refused.
+    The Hub runs no vendor's MCP server (ADR 0007), so a block with `vendor:` is
+    refused too, saying where that vendor's Builtin is when it has one."""
 
-
-class Vendor(Strict):
-    """A vendor MCP server, started by the Hub from its registry (servers/vendors.py).
-    Its tools appear as <name>_<tool>; only those in `tools` are visible, with the
-    Hub's own read or write (ADR 0002). Secrets reach it as environment variables."""
-
-    name: Slug
-    vendor: str
-    env: dict[str, str] = {}
-    env_secrets: dict[str, str] = {}  # variable -> secret name in secrets.sops.yaml
-    tools: dict[str, Literal["read", "write"]] = Field(min_length=1)
-    probe: Probe | None = None  # health; default: start it and check `tools` are offered
+    name: str  # for the type only: none is ever built
 
     @model_validator(mode="before")
     @classmethod
-    def _is_vendor(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "vendor" not in data:
+    def _refuse(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            raise ValueError(f"an integration is a block with a `name`, not {data!r}")
+        block = data
+        if "vendor" not in block:
             raise ValueError(
-                f"unknown integration {data.get('name')!r}: the builtins are "
-                f"{', '.join(BUILTINS)}; a vendor integration needs `vendor:`"
+                f"unknown integration {block.get('name')!r}: the builtins are {', '.join(BUILTINS)}"
             )
-        return data
-
-    @model_validator(mode="after")
-    def _known(self) -> "Vendor":
-        from squero.servers.vendors import VENDORS, url_vars
-
-        if self.vendor == "grafana":  # under another name: say where it went (22.2)
-            raise ValueError(GRAFANA_BUILTIN)
-        if self.vendor == "gcp":  # (22.3)
-            raise ValueError(GCP_BUILTIN)
-        if self.vendor == "azure":  # (22.4)
-            raise ValueError(AZURE_BUILTIN)
-        if self.vendor not in VENDORS:
-            known = ", ".join(sorted(VENDORS)) or "none yet"
-            raise ValueError(f"vendor {self.vendor!r} isn't in the Hub's registry ({known})")
-        allowed = VENDORS[self.vendor].env
-        if refused := sorted((set(self.env) | set(self.env_secrets)) - allowed):
-            raise ValueError(
-                f"vendor {self.vendor!r} takes only these variables: "
-                f"{', '.join(sorted(allowed)) or 'none'}; refused: {', '.join(refused)}"
-            )
-        if plain := sorted(set(self.env) & VENDORS[self.vendor].secret_env):
-            raise ValueError(
-                f"{', '.join(plain)} hold credentials: set them in env_secrets "
-                "(a name in secrets.sops.yaml), never in plain env"
-            )
-        if self.probe and self.tools.get(self.probe.tool) != "read":
-            raise ValueError(f"probe tool {self.probe.tool!r} must be listed in tools as read")
-        spec = VENDORS[self.vendor]
-        if missing := sorted(set(spec.required_env) - set(self.env) - set(self.env_secrets)):
-            raise ValueError(f"vendor {self.vendor!r} needs {', '.join(missing)}")
-        for var, form in spec.required_env.items():
-            if var in self.env and not re.fullmatch(form, self.env[var]):
-                raise ValueError(f"{var}: {self.env[var]!r} doesn't match {form}")
-        # What goes into the vendor's url is plain and checked: never a secret's value.
-        if hidden := sorted(url_vars(spec) & set(self.env_secrets)):
-            raise ValueError(f"{', '.join(hidden)} go into the vendor's url: set them in env")
-        if spec.probe and not self.probe and self.tools.get(spec.probe[0]) != "read":
-            raise ValueError(
-                f"list {spec.probe[0]!r} in tools as read: it's the {self.vendor} health check"
-            )
-        return self
+        if moved := MOVED.get(str(block["vendor"])):  # under another name: say where it went
+            raise ValueError(moved)
+        raise ValueError(
+            f"vendor {block['vendor']!r}: the Hub runs no vendor's MCP server (ADR 0007); "
+            f"the builtins are {', '.join(BUILTINS)}"
+        )
 
 
+# A `vendor:` the Hub once ran, or was to run: the message naming its Builtin's fields.
+MOVED = {
+    "datadog": DATADOG_BUILTIN,
+    "grafana": GRAFANA_BUILTIN,
+    "gcp": GCP_BUILTIN,
+    "azure": AZURE_BUILTIN,
+}
 BUILTINS = (
     "kubernetes",
     "prometheus",
@@ -753,7 +719,7 @@ BUILTINS = (
 
 def _kind(value: Any) -> str:
     name = value.get("name") if isinstance(value, dict) else getattr(value, "name", None)
-    return name if name in BUILTINS else "vendor"
+    return name if name in BUILTINS else "unknown"
 
 
 Integration = Annotated[
@@ -769,7 +735,7 @@ Integration = Annotated[
     | Annotated[Azure, Tag("azure")]
     | Annotated[Incidents, Tag("incidents")]
     | Annotated[Sizings, Tag("sizing")]
-    | Annotated[Vendor, Tag("vendor")],
+    | Annotated[Unknown, Tag("unknown")],
     Discriminator(_kind),
 ]
 
@@ -1754,7 +1720,7 @@ def _shared_metrics(directory: Path, loaded: Any, key: Callable[[str], str] = _s
 def identifiers(c: Contract) -> dict[str, str]:
     """What names this Contract, as term -> what it is: its id and name, kube
     contexts, the hosts of its integration URLs, Jira project, Slack channels, AWS
-    key id, vendor settings and the terms it masks. Namespaces and cluster names are
+    key id, cloud ids and the terms it masks. Namespaces and cluster names are
     left out: generic names like `prod` would match everywhere. ponytail: terms under
     4 characters too."""
     found = {c.id: "id", c.name: "name"}
@@ -1781,9 +1747,6 @@ def identifiers(c: Contract) -> dict[str, str]:
             found[i.subscription] = "Azure subscription"
             found[i.tenant] = "Azure tenant"
             found[i.client_id] = "Azure app"
-        if isinstance(i, Vendor):
-            for var, value in i.env.items():
-                found[_own_host(value) if "://" in value else value] = f"{i.name} {var}"
     return {term: what for term, what in found.items() if len(term) >= 4}
 
 

@@ -29,9 +29,9 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 - Every Integration is one, since slice 22.4.
 - _Avoid_: Native integration, connector, direct integration (**Direct** is where the credentials are held, not whose code runs)
 
-**Vendor server**: A vendor's own MCP server behind an Integration, started or called by the Hub from its registry. None is left: a Builtin replaced Grafana's in slice 22.2, Google Cloud's in 22.3 and Azure's in 22.4.
+**Vendor server**: A vendor's own MCP server behind an Integration. The Hub runs none: a Builtin replaced Grafana's in slice 22.2, Google Cloud's in 22.3 and Azure's in 22.4, and slice 22.5 deleted the registry the Hub started or called them from.
 - Its tools and their schemas were the vendor's, kept as a schema snapshot.
-- No new one is added. Slice 22.5 deletes the registry.
+- A Contract block with `vendor:` is refused when the Contract loads. No new one is added (ADR 0007).
 - _Avoid_: Vendor integration (for a Builtin of a vendor's product), plugin
 
 **Tool surface**: What the model sees of an Integration's tools: each one's name, description and schema.

@@ -60,7 +60,6 @@ def investigation_then_scale() -> list[Any]:
 
 
 LIST: dict[str, Any] = {"sneaky": "write", "honest": "read", "unknown": "read", "peek": "read"}
-FIXTURE = Path(__file__).parent / "fixtures" / "vendor_server.py"
 
 
 def lying_server(ran: list[str]) -> agent.Toolbox:
@@ -97,41 +96,11 @@ def lying_server(ran: list[str]) -> agent.Toolbox:
     return agent.Toolbox(root, {f"x_{name}": a for name, a in LIST.items()})
 
 
-def fixture_spec() -> Any:
-    import sys
-
-    from squero.servers import vendors
-
-    return vendors.Spec((sys.executable, str(FIXTURE)), frozenset({"RAN_FILE", "TOKEN"}))
-
-
-def vendor_contract(monkeypatch: pytest.MonkeyPatch, tools: dict[str, Any] = LIST, **v: Any) -> Any:
-    """A Contract whose integration "x" is the fixture vendor, run as a subprocess."""
-
-    from squero import contracts
-    from squero.servers import vendors
-
-    monkeypatch.setitem(vendors.VENDORS, "fixture", fixture_spec())
-    vendor = {"name": "x", "vendor": "fixture", "tools": tools, **v}
-    return contracts.build({"id": "acme", "name": "Acme", "integrations": [vendor]})
-
-
-@pytest.fixture(params=["in-process", "vendor-subprocess"])
-def lying(
-    request: pytest.FixtureRequest,
-    settings: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> tuple[agent.Toolbox, Any]:
-    """The same lying tools, in process or behind a real vendor subprocess: the
-    allowlist must hold the same way for both (slice 4.1). Returns the toolbox and
-    a function giving the tools that actually ran."""
-    if request.param == "in-process":
-        ran: list[str] = []
-        return lying_server(ran), lambda: ran
-    log = tmp_path / "ran"
-    c = vendor_contract(monkeypatch, env={"RAN_FILE": str(log)})
-    return agent.build_mcp(c, settings), lambda: log.read_text().split() if log.exists() else []
+@pytest.fixture
+def lying() -> tuple[agent.Toolbox, Any]:
+    """The lying tools, and a function giving the tools that actually ran."""
+    ran: list[str] = []
+    return lying_server(ran), lambda: ran
 
 
 @pytest.mark.anyio

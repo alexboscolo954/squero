@@ -2110,12 +2110,7 @@ def test_a_vendor_block_for_azure_is_refused_naming_the_new_fields(old: dict[str
         contracts.build({"id": "a", "name": "a", "integrations": [old]})
 
 
-def test_the_vendor_is_gone_from_the_registry_the_image_and_the_snapshots() -> None:
-    from squero.servers import vendors
-
-    assert vendors.VENDORS == {}  # the last one: 22.5 removes the registry
-    assert not hasattr(vendors, "AZURE_TOOLS")
-    assert not (vendors.SNAPSHOTS / "azure.json").exists()
+def test_the_vendor_is_gone_from_the_image_and_the_checks() -> None:
     root = Path(__file__).parent.parent
     for file in ("Makefile", "Dockerfile", "demo/hub-smoke.sh"):
         text = (root / file).read_text()

@@ -90,7 +90,7 @@ Every Integration is a **Builtin**. One module in `servers/` per Integration, in
 - **The Hub owns each vendor's API drift.** A changed field breaks a tool until its fixture is recorded again. CI can't see it. The Health probe and live checks can.
 - **Fewer tools.** Azure's 62 are not rewritten. A Builtin starts with what a Scenario uses and grows when a client needs more.
 - **Every migration changes what the model sees.** Each one records its Scenarios again from a real system and reruns the evals.
-- **No vendor code runs on the Hub.** `mcp-grafana` left the image in slice 22.2, Google's remote servers stopped being called in 22.3, and `azmcp` left the image in 22.4, with the last schema snapshot. The empty registry is deleted in slice 22.5.
+- **No vendor code runs on the Hub.** `mcp-grafana` left the image in slice 22.2, Google's remote servers stopped being called in 22.3, and `azmcp` left the image in 22.4, with the last schema snapshot. The empty registry was deleted in slice 22.5, with the `vendor` Contract block.
 - **A vendor behind a login is no longer special.** A refused login is a refused request, shown by its status.
 
 ## Considered Options

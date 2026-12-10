@@ -2,7 +2,7 @@
 
 **In short:** Phase 22 replaces every Vendor server with a Builtin: the Hub calls Grafana's, Azure's, Google Cloud's and Datadog's APIs itself, as it already does for AWS, Jira and ServiceNow. The approval gate, the Hub's read and write list and isolation are not touched. Datadog goes first and replaces slice 19.6b. The registry and the schema snapshots are deleted last.
 
-**Status:** grilled 2026-12-06. 6 of 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3 on 2026-12-06, 22.4 on 2026-12-07). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); no trace could be read from the sandbox, with or without trace storage, and why is not established. 22.4's live recording and eval are owed.
+**Status:** grilled 2026-12-06. All 7 slices built (22.0, 22.1a, 22.1b, 22.2 and 22.3 on 2026-12-06, 22.4 on 2026-12-07, 22.5 on 2026-12-10). 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed (6 of 6, 2026-12-06). 22.3 was recorded live and its eval passed (6 of 6, 2026-12-06); no trace could be read from the sandbox, with or without trace storage, and why is not established. 22.4 was recorded live and its eval passed (3 of 3, 2026-12-10).
 
 **Goal:** no vendor's MCP server, binary or tool schema is left in the Hub. Every tool the model sees is one the Hub wrote. The decision is [ADR 0007](../adr/0007-integrations-are-the-hubs-own-code.md).
 
@@ -16,7 +16,7 @@
 | [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built |
 | [22.3](#223-google-cloud) | Google Cloud as a Builtin; Google's remote MCP servers are no longer called | ✅ built, recorded live; traces owed |
 | [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | ✅ built, recorded live and evaluated |
-| [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
+| [22.5](#225-removal) | The registry, the `vendor` Contract block and the `squero integrations` command are deleted | ✅ done |
 
 ## Decisions (grill, 2026-12-06)
 
@@ -107,7 +107,7 @@ Two slices. 22.1a gives every Builtin that exists its Tool surface file, so Data
 **Known limits:**
 - **The guides are not in the files.** A Builtin's guide is prompt text the model sees too; a change to one still means an eval rerun, and nothing fails to say so.
 - **One Contract's shape only.** Prometheus without clusters and Kubernetes without actions offer other tools; their tests cover those, the files don't.
-- **Vendor servers have no file.** Their schema snapshots do that job until 22.5 deletes them.
+- **Vendor servers have no file.** Their schema snapshots did that job. The last one went in 22.4.
 - **A tool is filed by its name's prefix.** Two Builtins named so that one starts the other's would need a better rule; none is.
 
 ### 22.1b The Datadog Builtin
@@ -301,7 +301,7 @@ Said in the grill as built without asking:
 - `tests/fixtures/surface/gcp.json`: its Tool surface.
 - `docs/contracts.md`: [Google Cloud](../contracts.md#google-cloud), with the service account, limits, errors and how to move a vendor block over.
 
-**Tests:** 180 in `tests/test_gcp.py`, with two Contracts on two projects, each with its own key; 150 mutations, all caught. Every line and branch of `servers/gcp.py` runs. The three tests of a remote Vendor server moved to `tests/test_vendor_remote.py`.
+**Tests:** 180 in `tests/test_gcp.py`, with two Contracts on two projects, each with its own key; 150 mutations, all caught. Every line and branch of `servers/gcp.py` runs. The three tests of a remote Vendor server moved to `tests/test_vendor_remote.py` (deleted in 22.5).
 
 **Checked (2026-12-06), free:**
 - Every request's method, path and parameters against Google's API discovery documents (Logging v2, Monitoring v3 and v1, Cloud Trace v1).
@@ -333,7 +333,7 @@ Said in the grill as built without asking:
 - **One project per Contract.**
 - **The trace tools' tests use the shapes Cloud Trace documents**, not recorded ones.
 - **A Contract with a `vendor: gcp` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-gcp-vendor) has the table.
-- **The registry still holds its remote-vendor code** (urls, login, `Reasons`), now unused. It goes with the registry in 22.5.
+- **The registry still holds its remote-vendor code** (urls, login, `Reasons`), now unused. It went with the registry in 22.5.
 
 ## 22.4 Azure
 
@@ -433,18 +433,54 @@ Said in the grill as built without asking:
 - **One subscription per Contract, and public Azure only.**
 - **A name with a space, or a letter outside ASCII, can't be read.**
 - **A Contract with a `vendor: azure` block stops loading** until it is rewritten. The Hub refuses to start on it, by design; [contracts.md](../contracts.md#moving-from-the-azure-vendor) has the table.
-- **The registry's code is still there**, empty and unused: the `Vendor` block, the proxies, `squero integrations snapshot`. It goes in 22.5.
+- **The registry's code is still there**, empty and unused: the `Vendor` block, the proxies, `squero integrations snapshot`. It went in 22.5.
 
 ## 22.5 Removal
 
-**What:** what no Integration uses any more is deleted.
+**What:** what no Integration used any more is deleted: the registry of Vendor servers, the `vendor` Contract block and the `squero integrations` command. A Contract can name only a Builtin.
 
-**Planned:**
-- `servers/vendors.py`: the registry (empty since 22.4), the proxies, `capture` and `drift`, and its remote-vendor code. (`GoogleKey` already moved, in 22.3.)
-- `squero integrations snapshot`. (`servers/snapshots/` and `make snapshots` already went, in 22.4.)
-- The `Vendor` Contract block, and 19.6a's login path with its tests.
-- `docs/contracts.md`'s Vendor integrations section, and `AGENTS.md`'s map and recipe.
-- Then one release.
+**Decided** (the owner, 2026-12-10):
+- **An old `vendor:` block still gets an error that helps.** For `datadog`, `grafana`, `gcp` and `azure` it names the Builtin's fields, under any `name`.
+  - *Why:* a Contract written before Phase 22 should say what to write, not only that it is wrong.
+  - Datadog is new on that list. Before, it got that error only under the name `datadog`.
+- **One slice,** not one per file. Nothing deleted here ran in production.
+- **One release after it,** 0.67.0. It does not wait for Datadog's live checks.
+
+**Built without asking:**
+- **Any other `vendor:` is refused** with `the Hub runs no vendor's MCP server (ADR 0007)` and the Builtins' names. Before, it was `isn't in the Hub's registry`.
+- **An entry that is not a block** (a bare name, a number) is refused as that. Before, it read as `unknown integration None`.
+- **A Builtin's block with a stray `vendor:` field** is read as that Builtin's, and refused by it: with its own error where it has one (the four above), as an extra field elsewhere.
+- **A Scenario saved with a `vendor:` block can't be replayed.** It gets the same error. No committed Scenario has one.
+- **`agent.build_mcp`'s `snapshots` flag is now `replay`.** It only says that past incidents and Sizings are offered without a database, as a Scenario's replay needs.
+- **Every Health check reads through a tool.** "It started and lists its tools" was a check only a vendor had.
+- **The shared-files check no longer collects a vendor's variables.** [contracts.md](../contracts.md) now lists what it collects for Google Cloud and Azure, which 22.3 and 22.4 added.
+
+**Built:**
+
+| Deleted | What it was |
+|---|---|
+| `servers/vendors.py` (264 lines) | The registry (empty since 22.4), the proxies to a subprocess and to a remote server, the login path of 19.6a, `capture` and `drift` |
+| `Vendor` and `Probe` in `contracts.py` | The `vendor` block and its Health check |
+| `squero integrations snapshot` | The command that saved a vendor's tool schemas. `integrations` had no other subcommand |
+| `tests/test_vendor.py`, `test_vendor_login.py`, `test_vendor_remote.py`, `tests/fixtures/vendor_server.py` | The registry's tests and the fake vendor they ran |
+| One isolation test | A vendor subprocess saw only its own Contract's secrets. The subprocess is gone |
+
+- **New in `contracts.py`:** `Unknown`, what a block that is no Builtin's is read as, only to be refused, and `MOVED`, the four vendors with a Builtin.
+- **Kept and moved:** the five Link tests are now `tests/test_links.py`. The Link rule is the Hub's, not a vendor's.
+- **Kept:** the "lying tool" safety tests in `tests/test_agent.py`. They ran in process and behind the fake vendor. The run in process stays.
+- **Docs:** `CONTEXT.md` (Vendor server), [contracts.md](../contracts.md#no-vendors-mcp-server) (the section is now the four errors), `AGENTS.md`'s map and recipe, a note on ADR 0002 and ADR 0007.
+- The repo is about 1,200 lines shorter: 1,608 removed, 396 added.
+
+**Tests:** 20 in `tests/test_no_vendor.py` and 6 in `tests/test_links.py`; 22 mutations, all caught (two needed a new test first).
+- **The full suite has 42 fewer tests,** 3,755: 68 went with the registry (65 in its three files, 2 runs behind the fake vendor, 1 isolation test) and 26 are new.
+- **No isolation test is added.** The slice adds no tool and no state: a refusal at load reads one block. Each Builtin keeps its own, with two Contracts.
+- **No eval.** No tool, description, schema or prompt changed: the Tool surface files are untouched and their test passes.
+- **No API or console change:** the regenerated `console/openapi.json` is the committed one, byte for byte, and the console's types are made from it.
+
+**Known limits:**
+- **A Contract with any `vendor:` block stops loading,** and the Hub refuses to start on it. By design, and already true for the three vendors since 22.2 to 22.4.
+- **The pages of Phases 4, 5 and 19 describe the registry as it was.** They are history, and their test files are gone.
+- **No Builtin has a Link tool.** The Link rule and its tests stay for the next one.
 
 ## Live checks and owed items
 
