@@ -15,7 +15,7 @@
 | [22.1b](#221b-the-datadog-builtin) | Datadog as a Builtin, in place of 19.6b | ✅ built; live checks owed |
 | [22.2](#222-grafana) | Grafana as a Builtin; `mcp-grafana` leaves the image | ✅ built |
 | [22.3](#223-google-cloud) | Google Cloud as a Builtin; Google's remote MCP servers are no longer called | ✅ built, recorded live; traces owed |
-| [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | ✅ built; live recording and eval owed |
+| [22.4](#224-azure) | Azure as a Builtin; `azmcp` leaves the image | ✅ built, recorded live and evaluated |
 | [22.5](#225-removal) | The registry, the snapshots and the `Vendor` block are deleted | Not built |
 
 ## Decisions (grill, 2026-12-06)
@@ -358,7 +358,7 @@ Said in the grill as built without asking:
 | The `vendor: azure` block | Refused at load, naming the new fields |
 | Health | One read of the subscription's resource groups. A `tools` list must keep `group_list` |
 | Bounds | 7 days back, 50 entries or rows (100 at most), 20 series of 60 points |
-| Hosts | `login.microsoftonline.com`, `management.azure.com`, `api.loganalytics.azure.com`. Public Azure only |
+| Hosts | `login.microsoftonline.com`, `management.azure.com`, `api.loganalytics.azure.com`. Public Azure only. The log token is asked under the API's older name, `api.loganalytics.io` (see **Checked live**) |
 | Dropped | Advisor, quotas, App Service deployments and diagnostics, database parameters and schemas, storage containers and tables, health models, web tests |
 | The Bill and Azure Monitor's Prometheus | They follow the new block |
 | `azmcp` | Out of the Dockerfile, the Makefile, hub-smoke and the snapshots |
@@ -391,22 +391,43 @@ Said in the grill as built without asking:
 - **The vendor is gone:** its registry entry, its schema snapshot (62 tools), its binary in the Dockerfile, and its drift check in hub-smoke and `make snapshots`. The registry is empty and `servers/snapshots/` no longer exists.
 - The Bill (`billing.py`) and Azure Monitor's Prometheus token (`usage.py`) read the app from the new block.
 - `evals/record_azure.py` rewritten for the Builtin: it calls all ten tools, and the log query if the subscription has a workspace.
-- The Scenario passed through the Builtin from the sandbox answers of 2026-10-18 (see **Checked**), until it is recorded live.
+- The Scenario recorded live through the Builtin (2026-12-10, see **Checked live**). Until then it was the sandbox answers of 2026-10-18 passed through the Builtin (see **Checked**).
+- **The log token's scope changed after the live read (2026-12-10):** `https://api.loganalytics.io/.default`, in place of the host's own name.
 - `tests/fixtures/surface/azure.json`: its Tool surface.
 - `docs/contracts.md`: [Azure](../contracts.md#azure), with the app registration, limits, errors and how to move a vendor block over.
 
-**Tests:** 501 in `tests/test_azure.py`, with two Contracts on two subscriptions, each with its own app; 247 mutations, all caught (six needed a new test first, and one showed a line Python 3.12 no longer needs). Every line and branch of `servers/azure.py` runs. The Bill's and Azure Monitor's tests moved to the new block.
+**Tests:** 501 in `tests/test_azure.py`, with two Contracts on two subscriptions, each with its own app; 247 mutations, all caught (six needed a new test first, and one showed a line Python 3.12 no longer needs). The log token's new scope: three more mutations, all caught, by five tests. Every line and branch of `servers/azure.py` runs. The Bill's and Azure Monitor's tests moved to the new block.
 
 **Checked (2026-12-07), free:**
 - Every request's path, parameters and answer shape against Microsoft's REST reference: resource groups, a group's resources, a resource by id, providers, the activity log, metrics and their definitions, resource health, the workspace list and service health events.
 - The sandbox answers of 2026-10-18 were in `azmcp`'s own shape, not Azure's. They were rebuilt as Azure's REST answers, with only the fields the recording held, and passed through the Builtin. The activity log answer is 3,533 characters, down from 12,052.
 
-**Evals:** owed, with the live recording. The tools' schemas, answers and guide changed for the one Azure Scenario. No other Scenario sees Azure, and no other Builtin's Tool surface changed.
+**Checked live (2026-12-10), in a sandbox subscription:** a Linux App Service web app on a B1 plan, with a Log Analytics workspace for its console logs. It answered 200 to 165 requests, then its startup command was set to `node missing.js` at 02:20 UTC and it answered 503. It was read through the Builtin with an app registration holding Reader on the subscription.
+- **Nine of the ten tools answered** as merged. The three things the reference had not settled all held: the activity log's field list takes `caller`, the workspace list answers at 2023-09-01 and the service health events at 2022-10-01.
+- **The log query failed, at the token.** The login refused the scope `https://api.loganalytics.azure.com/.default`: `400 invalid_resource`, `AADSTS500011`. The sandbox's directory knows the Log Analytics API only under its older name.
+  - The scope `https://api.loganalytics.io/.default` worked, with the same host for the query. Microsoft's own client-credentials example asks for that scope ([Access the API](https://learn.microsoft.com/azure/azure-monitor/logs/api/access-api)).
+  - **The Builtin now asks for that scope.** The host is unchanged.
+  - **The recording was made before that fix was committed.** The recorder ran from `main` with that one value set in memory. Nothing else differed, and no answer holds the scope.
+- **The log query's answer is as the Builtin reads it:** `tables`, each with `name`, `columns` and `rows`.
+- **Reader is enough** for all ten tools, the log query included.
+- **The activity log answer is 17 entries in 5,586 characters.** Eleven carry who did it. The six without are the service's own `CreateWebSite` and `UpdateWebSite` events.
+- **The metrics show the change:** `Http2xx` 40, 82 and 51 in the five-minute buckets up to 02:19, then none; `Http5xx` 17, 64, 48 and 14 from 02:19 on.
+- **The console logs say why:** `Error: Cannot find module '/home/site/wwwroot/missing.js'`, among the 30 newest rows.
+- **Resource Health did not see the failure.** It reported the app `Available` 18 minutes after the change, while every request failed.
+- East US refused a B1 plan (the subscription's quota there is 0), so the run was in Central US. B1 was $0.018 an hour; the run stayed under $0.05. Everything created was deleted and checked afterwards. `Microsoft.OperationalInsights` stays registered in the sandbox.
+- The recording holds only the fakes: the subscription, tenant, app registration, workspace id, caller, host names and every address were mapped, and the file was read before it was committed.
+
+**Evals (2026-12-10):** the Azure Scenario on the live recording, three runs on `anthropic:claude-opus-5-5` at medium effort: 3 of 3 passed ([results](../development.md#azure-as-a-builtin-2026-12-07)).
+- `bad_config` in every run, in 6 tool calls against a budget of 12. Every Report names `node missing.js` and the config write at 02:20.
+- Only this Scenario ran: its tools' schemas, answers and guide changed. No other Scenario sees Azure, and no other Builtin's Tool surface changed.
 
 **Known limits:**
-- **Not read from a real subscription yet.** The Builtin rests on Azure's documented answers and on the rebuilt October ones. The live recording is owed.
-- **Three things were not checked against Microsoft's reference:** the log query's answer shape (its page could not be read), whether the activity log's field list (`$select`) takes `caller`, and that the API versions used for the workspace list (2023-09-01) and resource health (2022-10-01) are still served. The live recording shows each.
-- **The interim Scenario holds seven of the ten tools:** no service health events, no workspace and no log query, and ten of the web app's metric definitions.
+- **Read from one real subscription, once.** One tenant, one region, one kind of resource.
+- **Whether the newer scope (`api.loganalytics.azure.com`) works in other tenants was not checked.** The Builtin asks for the older one everywhere. Microsoft says it stays supported; if it is ever retired, the log query fails with the login's error and the other nine tools go on.
+- **A service health event's own fields are still unseen live.** The sandbox had no event, so the list was empty. That tool rests on Microsoft's reference.
+- **The eval judged six of the ten tools:** the group's resources, the activity log, a resource, the metrics, the workspace list and the log query. No run called `group_list`, the metric definitions or the two health tools.
+- **Resource Health can say `Available` for an app that fails every request**, as it did here. Its answer is passed on as it is; nothing in the guide warns the model.
+- **The recorder does not map a web app's addresses and host names by itself.** They were added by hand for this recording (`SQUERO_SCRUB`): Resource Manager returns 26 IPv4 and 28 IPv6 addresses in a web app's properties, and the name of Azure's scale unit. The recorder refuses only the values it was told about.
 - **A web app's startup command is not read.** It is in the app's `config`, a resource of its own, which `resource_get` doesn't read. As before, the activity log says the config was written, not what it became.
 - **A Container App's plain environment values are in its properties.** They pass through the Hub's redaction like any tool answer. No type on the list returns a key or a secret's value on a read.
 - **One subscription per Contract, and public Azure only.**
@@ -430,4 +451,4 @@ Said in the grill as built without asking:
 - Datadog (22.1b): fixtures from real answers, a live read, then the recorded Scenario and its eval (a cost estimate and the owner's yes first). All inside the owner's 14-day trial.
 - Grafana (22.2): done. The two Scenarios were recorded again from the demo's LGTM image, and their eval passed (2026-12-06).
 - Google Cloud (22.3): recorded live, and the eval of both Scenarios passed (2026-12-06). Owed: a trace read from a real project. Two live checks read none, the second with trace storage in place (see 22.3's **Known limits**). A reread 15 hours later found the sampled ids still missing, so it was not slow ingestion. No further paid run until the cause is known.
-- Azure (22.4): built on the documented answers. Owed: the Scenario recorded live in an Azure sandbox through the Builtin, logs included, and its eval (a cost estimate and the owner's yes first, for both).
+- Azure (22.4): done. The Scenario was recorded live in an Azure sandbox through the Builtin, logs included, and its eval passed (2026-12-10). The live read found one bug, the log token's scope, fixed the same day.

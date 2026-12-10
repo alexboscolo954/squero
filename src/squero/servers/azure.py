@@ -53,7 +53,9 @@ LOGIN = "https://login.microsoftonline.com"
 ARM = "https://management.azure.com"
 LOGS = "https://api.loganalytics.azure.com"
 ARM_SCOPE = f"{ARM}/.default"
-LOGS_SCOPE = f"{LOGS}/.default"
+# The query API's token is asked under its older name: the login refuses the host's own
+# name in some tenants (AADSTS500011), and Microsoft's client-credentials example asks this.
+LOGS_SCOPE = "https://api.loganalytics.io/.default"
 RESOURCES_API = "2021-04-01"  # groups, a group's resources, a provider's API versions
 ACTIVITY_API = "2015-04-01"
 METRICS_API = "2023-10-01"
