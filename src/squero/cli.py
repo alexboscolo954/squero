@@ -5,7 +5,6 @@ import argparse
 import asyncio
 import json
 import logging
-import os
 import sys
 import uuid
 from pathlib import Path
@@ -26,7 +25,6 @@ from squero import (
 )
 from squero.config import Settings, refuse_moved
 from squero.models import AlertGroup
-from squero.servers import vendors
 from squero.slack import Slack
 from squero.store import Store, connect
 
@@ -581,42 +579,6 @@ async def sizing_digest(contract_id: str, post: bool) -> int:
     return 0
 
 
-def snapshot(vendor: str, check: bool, out: str | None = None) -> int:
-    """Save the pinned vendor's tool schemas, or with check, fail if they drifted.
-    out "-": print it instead (from the image, where the pinned binary is). A vendor
-    that lists nothing without its login takes its own variables from this
-    environment."""
-    try:
-        return _snapshot(vendor, check, out)
-    except ValueError as e:  # a missing variable, a site of the wrong form
-        print(f"{vendor}: {e}", file=sys.stderr)
-        return 1
-
-
-def _snapshot(vendor: str, check: bool, out: str | None) -> int:
-    if not check:
-        text = asyncio.run(vendors.capture(vendors.VENDORS[vendor], os.environ))
-        if out == "-":
-            print(text, end="")
-            return 0
-        path = Path(out) if out else vendors.SNAPSHOTS / f"{vendor}.json"
-        path.write_text(text)
-        print(f"wrote {path}", file=sys.stderr)
-        return 0
-    diff = asyncio.run(vendors.drift(vendor, os.environ))
-    if not diff:
-        print(f"{vendor}: snapshot matches")
-        return 0
-    print(diff, end="")
-    print(
-        f"\n{vendor}'s tools changed. Regenerate the snapshot (run "
-        f"`squero integrations snapshot {vendor}` where its pinned binary is), "
-        "check the Contracts' tool lists and the Scenarios still fit, and commit it.",
-        file=sys.stderr,
-    )
-    return 1
-
-
 async def embed_past(settings: Settings) -> int:
     """Embed every finished Triage Report that has no embedding by the current model
     yet, for each Contract that searches by meaning."""
@@ -711,13 +673,6 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("directory", type=Path)
     csub.add_parser("new-token", help="a webhook token for a Contract's Alertmanager")
 
-    i = sub.add_parser("integrations", help="vendor MCP servers in the Hub's registry")
-    isub = i.add_subparsers(dest="integrations_cmd", required=True)
-    snap = isub.add_parser("snapshot", help="save a vendor's tool schemas for replay")
-    snap.add_argument("vendor", choices=sorted(vendors.VENDORS))
-    snap.add_argument("--check", action="store_true", help="fail if the vendor's tools drifted")
-    snap.add_argument("--out", help="write here instead of the package's snapshots/; - prints")
-
     n = sub.add_parser("incidents", help="the Contracts' past Reports in the Hub's database")
     nsub = n.add_subparsers(dest="incidents_cmd", required=True)
     nsub.add_parser("embed", help="embed past Reports for search by meaning (once, after setup)")
@@ -777,8 +732,6 @@ def main(argv: list[str] | None = None) -> int:
         return sizing_usage(args.contract, args.window, args.json)
     if args.cmd == "incidents":
         return asyncio.run(embed_past(Settings()))
-    if args.cmd == "integrations":
-        return snapshot(args.vendor, args.check, args.out)
     if args.cmd == "contracts" and args.contracts_cmd == "new-token":
         token, digest = contracts.new_token()
         print(f"token (give it to the Contract's Alertmanager, shown once): {token}")

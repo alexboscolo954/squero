@@ -372,7 +372,7 @@ Two rounds, all answers the recommended ones.
   - Nothing else of that environment is passed on.
   - A snapshot that holds one of the vendor's secrets is refused.
   - A missing variable or a site of another form is one line and exit code 1, before any call.
-- No vendor uses it, and none will: Datadog became a Builtin (22.1), and 22.5 deletes this path with the registry.
+- No vendor ever used it: Datadog became a Builtin (22.1), and slice 22.5 deleted this path with the registry, and `test_vendor_login.py` with it.
 
 **Tests:** 30 in `test_vendor_login.py`: the registry's rules for a url, 6 sites of another form, the Contract's rules, the header on the wire and a refused login that never shows the token, a redirect to another host that is not followed, the snapshot's variables, a snapshot holding its token, the command. Isolation: two Contracts each reach their own site with their own token. 32 mutations, all caught. No eval rerun: nothing the model sees changed. No API change for the console.
 

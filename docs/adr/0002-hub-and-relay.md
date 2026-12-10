@@ -53,7 +53,7 @@ Cloud and vendor integrations stay Direct.
 
 ### Vendor MCP servers
 
-_Superseded by [ADR 0007](0007-integrations-are-the-hubs-own-code.md) (2026-12-06): every Integration becomes the Hub's own code, and Phase 22 removes each Vendor server in turn. Until its slice ships, a Vendor server still runs under the rules below._
+_Superseded by [ADR 0007](0007-integrations-are-the-hubs-own-code.md) (2026-12-06): every Integration becomes the Hub's own code, and Phase 22 removed each Vendor server in turn. Slice 22.5 deleted the registry (2026-12-10): the Hub runs no Vendor server, and the rules below are history._
 
 The same reasoning holds for vendor MCP servers (slice 4.1):
 

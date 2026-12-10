@@ -22,7 +22,7 @@ from pydantic import SecretStr
 
 from squero import agent, cli, contracts, evals
 from squero.config import Settings
-from squero.servers import gcp, vendors
+from squero.servers import gcp
 
 PRIVATE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
@@ -1308,11 +1308,7 @@ def test_a_vendor_block_for_gcp_is_refused_naming_the_new_fields(old: dict[str, 
         contracts.build({"id": "a", "name": "a", "integrations": [old]})
 
 
-def test_the_vendor_is_gone_from_the_registry_and_the_snapshots() -> None:
-    assert "gcp" not in vendors.VENDORS
-    assert not (vendors.SNAPSHOTS / "gcp.json").exists()
-    for gone in ("GoogleKey", "GOOGLE_TOKEN_URL", "GCP_GUIDE"):
-        assert not hasattr(vendors, gone)
+def test_the_vendor_is_gone_from_the_checks() -> None:
     root = Path(__file__).parent.parent
     assert "snapshot gcp" not in (root / "Makefile").read_text()
     assert "snapshot gcp" not in (root / "demo" / "hub-smoke.sh").read_text()

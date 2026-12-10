@@ -141,7 +141,7 @@ async def test_without_the_hubs_database_the_tools_are_left_out(
     cli = agent.build_mcp(c, settings, {"test": fake_cluster})
     assert not any(name.startswith("incidents_") for name in cli.access)
     assert incidents.GUIDE not in cli.guides
-    replay = agent.build_mcp(c, settings, {"test": fake_cluster}, snapshots=True)
+    replay = agent.build_mcp(c, settings, {"test": fake_cluster}, replay=True)
     assert {"incidents_search", "incidents_read"} <= set(replay.access)
     assert incidents.GUIDE in replay.guides
     async with Client(replay.mcp) as client:

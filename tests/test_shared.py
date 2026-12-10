@@ -169,7 +169,7 @@ async def test_the_agent_has_no_tool_that_writes_files(
         actions["integrations"][0]["enable_actions"] = True  # the most a Contract offers
         widest = contracts.build(actions, secrets=c._secrets, runbook_dirs=c.runbook_dirs)
         apis = {cl.name: fake_cluster for cl in widest.clusters}
-        tb = agent.build_mcp(widest, settings, apis, snapshots=True)
+        tb = agent.build_mcp(widest, settings, apis, replay=True)
         writes = {name for name, a in tb.access.items() if a == "write"}
         assert writes == cluster_actions, c.id
         async with Client(tb.mcp) as client:

@@ -57,7 +57,6 @@ from squero.contracts import (
     Runbooks,
     ServiceNow,
     Sizings,
-    Vendor,
 )
 from squero.models import AlertGroup, Answer, CheckResult, TriageReport
 from squero.observability import AuditMiddleware
@@ -76,7 +75,6 @@ from squero.servers import (
     runbooks,
     servicenow,
     sizing,
-    vendors,
 )
 from squero.store import Store
 
@@ -185,7 +183,7 @@ class Toolbox:
 
     mcp: FastMCP
     access: dict[str, Access]
-    guides: list[str] = field(default_factory=list)  # vendors' prompt additions
+    guides: list[str] = field(default_factory=list)  # the integrations' prompt additions
     link_tools: set[str] = field(default_factory=set)  # results the Hub may show as links
 
 
@@ -302,7 +300,7 @@ KILLED = (
 def refuse_when_killed(gated_names: set[str], killed: Callable[[], Awaitable[bool]]) -> Any:
     """The Kill switch where a change would run (slice 11.2a): read on every gated
     call, never cached, so turning it on after an approval still stops the change.
-    The same decision as the approval gate covers vendors' tools too."""
+    The same decision as the approval gate covers every integration's tools."""
 
     @wrap_tool_call(state_schema=TriageState)
     async def refuse(
@@ -328,14 +326,15 @@ def build_mcp(
     contract: Contract,
     settings: Settings,
     k8s_apis: dict[str, tuple[Any, Any]] | None = None,
-    snapshots: bool = False,
+    replay: bool = False,
     store: Store | None = None,
     relays: relay.Relays | None = None,
 ) -> Toolbox:
     """One Contract's integrations, mounted in-process under one namespace-prefixed
     root. Nothing of another Contract is reachable from it.
     k8s_apis: cluster name -> (CoreV1Api, AppsV1Api) instead of connecting, for tests.
-    snapshots: vendors' tools from their schema snapshots, never started (replay).
+    replay: a Scenario's replay, where past incidents and Sizings are offered without
+    a database: their calls are answered from the recording.
     store: the Hub's database, for past incidents and Sizings; without it (the CLI)
     they're left out, guide and all.
     relays: the Hub's connected Relays; without them (the CLI) a Relay's cluster is
@@ -344,7 +343,7 @@ def build_mcp(
     link_tools: set[str] = set()
     for i in contract.integrations:
         if isinstance(i, Incidents):
-            if store is None and not snapshots:
+            if store is None and not replay:
                 continue
             embedder = embeddings.for_contract(settings, store, contract)
             past = incidents.build_server(contract.id, store, embedder)
@@ -352,12 +351,12 @@ def build_mcp(
             guides.append(incidents.GUIDE)
             continue
         if isinstance(i, Sizings):
-            if store is None and not snapshots:
+            if store is None and not replay:
                 continue
             mount(root, access, i.name, sizing.build_server(contract, store), sizing.ACCESS)
             guides.append(sizing.GUIDE)
             continue
-        server = integration_server(contract, i, settings, k8s_apis, snapshots)
+        server = integration_server(contract, i, settings, k8s_apis)
         mount(root, access, i.name, *server)
         if isinstance(i, Kubernetes):
             guides.append(kubernetes.GUIDE.format(name=i.name))
@@ -377,15 +376,6 @@ def build_mcp(
             guides.append(grafana.guide(i.tools))
             if grafana.LINK in grafana.offered(i.tools):  # the one Link tool
                 link_tools.add(f"{i.name}_{grafana.LINK}")
-        if isinstance(i, Vendor):
-            spec = vendors.VENDORS[i.vendor]
-            if spec.guide:
-                guides.append(spec.guide.format(name=i.name, **i.env))
-            guides += [
-                sentence.format(name=i.name, **i.env)
-                for tool, sentence in spec.changes
-                if tool in i.tools
-            ]
     root.add_middleware(AuditMiddleware(contract.id))  # outermost: forwarded calls too
     if any(c.via == "relay" for c in contract.clusters):
         seconds = settings.relay_call_seconds
@@ -398,12 +388,10 @@ def build_mcp(
 MANAGED_PROBE = "count(up)"
 
 
-def probes(contract: Contract) -> list[tuple[str, str | None, dict[str, Any]]]:
+def probes(contract: Contract) -> list[tuple[str, str, dict[str, Any]]]:
     """Each integration's health check: (label, tool, args), one cheap read through
-    the same tools and credentials the agent uses. Kubernetes: one per cluster. A
-    vendor without a probe: tool None, and args["expect"] lists the tools it must
-    offer (it started, and nothing on the Hub's list was renamed)."""
-    checks: list[tuple[str, str | None, dict[str, Any]]] = []
+    the same tools and credentials the agent uses. Kubernetes: one per cluster."""
+    checks: list[tuple[str, str, dict[str, Any]]] = []
     for i in contract.integrations:
         if isinstance(i, Kubernetes):
             for c in contract.clusters:  # a Relay's: through it (slice 3.3b)
@@ -445,15 +433,6 @@ def probes(contract: Contract) -> list[tuple[str, str | None, dict[str, Any]]]:
             )
             where = {"cluster": c.name, "namespace": sorted(c.namespaces)[0], "name": "health"}
             checks.append(("sizing", "sizing_for_workload", where))
-        elif i.probe:
-            checks.append((i.name, f"{i.name}_{i.probe.tool}", i.probe.args))
-        elif probe := vendors.VENDORS[i.vendor].probe:  # one authenticated read
-            tool, args = probe
-            checks.append(
-                (i.name, f"{i.name}_{tool}", {k: v.format(**i.env) for k, v in args.items()})
-            )
-        else:
-            checks.append((i.name, None, {"expect": sorted(f"{i.name}_{t}" for t in i.tools)}))
     return checks
 
 
@@ -462,7 +441,6 @@ def integration_server(
     integration: Integration,
     settings: Settings,
     k8s_apis: dict[str, tuple[Any, Any]] | None = None,
-    snapshots: bool = False,
 ) -> tuple[FastMCP, dict[str, Access]]:
     """One integration's MCP server and the Hub's list for its tools."""
     if isinstance(integration, Kubernetes):
@@ -521,26 +499,7 @@ def integration_server(
             integration.tools,
         )
         return server, azure.access(integration.tools)
-    if isinstance(integration, Vendor):
-        if snapshots:
-            server = vendors.snapshot_server(integration.vendor, integration.name)
-        else:
-            server = vendor_server(contract, integration)
-        return server, dict(integration.tools)
     raise TypeError(f"no server for integration {integration!r}")
-
-
-def vendor_server(contract: Contract, v: Vendor) -> FastMCP:
-    """A proxy to the vendor's own MCP server, run as a subprocess over stdio from the
-    Hub's registry. Its environment: MCP's safe defaults (PATH, HOME, ...) plus this
-    integration's env and secrets, never the Hub's own variables or another
-    Contract's. ponytail: one process per tool call (keep_alive off, so none
-    outlives a Run); keep one per Run if a vendor's startup ever costs too much."""
-    env = {  # its names were checked against the registry at load
-        **v.env,
-        **{var: contract.secret(name).get_secret_value() for var, name in v.env_secrets.items()},
-    }
-    return vendors.server(vendors.VENDORS[v.vendor], env, v.name)
 
 
 def for_contract(settings: Settings, contract: Contract) -> Settings:
@@ -787,7 +746,7 @@ def record_usage(sink: UsageSink) -> Any:
 
 
 def prompt(kind: Kind, toolbox: Toolbox, taught: str = "") -> str:
-    """The kind's prompt, plus how to use each vendor offered that has a guide, plus
+    """The kind's prompt, plus how to use each integration offered that has a guide, plus
     the Contract's approved Teachings (teachings.section)."""
     base = {"question": QUESTION_PROMPT, "check": CHECK_PROMPT}.get(kind, SYSTEM_PROMPT)
     return base + "".join("\n" + g for g in [*toolbox.guides, taught] if g)

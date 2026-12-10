@@ -207,47 +207,6 @@ async def test_a_question_for_one_contract_cannot_reach_anothers_cluster(
 
 
 @pytest.mark.anyio
-async def test_a_vendor_process_sees_only_its_own_contracts_secrets(
-    two_contracts: Contracts,
-    settings: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    fake_cluster: Any,
-) -> None:
-    """Each Contract's vendor subprocess gets its own secrets, and none of the Hub's
-    environment (model key, approver token, database URL, other Contracts)."""
-    import sys
-    from pathlib import Path
-
-    from squero.contracts import Vendor
-    from squero.servers import vendors
-
-    fixture = Path(__file__).parent / "fixtures" / "vendor_server.py"
-    monkeypatch.setitem(
-        vendors.VENDORS,
-        "fixture",
-        vendors.Spec((sys.executable, str(fixture)), frozenset({"TOKEN"})),
-    )
-    monkeypatch.setenv("SQUERO_MODEL_API_KEY", "hub-only-model-key")
-    seen = {}
-    for cid, c in two_contracts.items():
-        vendor = Vendor(
-            name="x",
-            vendor="fixture",
-            env_secrets={"TOKEN": "prometheus-token"},
-            tools={"environment": "read"},
-        )
-        mine = c.model_copy(update={"integrations": [*c.integrations, vendor]})
-        async with Client(tools_for(mine, settings, fake_cluster).mcp) as client:
-            result = await client.call_tool("x_environment", {})
-        seen[cid] = json.loads(result.content[0].text)
-    for cid, env in seen.items():
-        assert env["TOKEN"] == two_contracts[cid].secret("prometheus-token").get_secret_value()
-        assert not any(name.startswith("SQUERO_") for name in env), env
-        assert "hub-only-model-key" not in json.dumps(env)
-    assert seen["demo-shop"]["TOKEN"] != seen["demo-bank"]["TOKEN"]
-
-
-@pytest.mark.anyio
 async def test_a_stored_result_is_readable_only_in_its_own_investigation(
     two_contracts: Contracts, settings: Settings, fake_cluster: Any
 ) -> None:

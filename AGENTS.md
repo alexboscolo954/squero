@@ -112,9 +112,8 @@ src/squero/
   surface.py       Each Builtin's Tool surface, read from the code for its committed file (22.1a).
   cli.py           The `squero` command.
   servers/         One MCP server per integration: kubernetes, prometheus, runbooks, jira,
-                   servicenow, aws, datadog, grafana, gcp, azure, incidents, sizing, and vendors.py (the registry of
-                   vendor servers, empty since slice 22.4: every Integration is a Builtin,
-                   ADR 0007; slice 22.5 deletes it).
+                   servicenow, aws, datadog, grafana, gcp, azure, incidents, sizing. Every Integration
+                   is a Builtin (ADR 0007): the Hub runs no vendor's MCP server.
 tests/             pytest. conftest.py has make_contract(); fake_prometheus.py; fixtures/.
 evals/             scenarios/ (recorded tool outputs), results/ (committed runs), record_*.py.
 deploy/            base/ (kustomize), actions/ and gitops/ (RBAC overlays), hub/ (compose stack).
@@ -307,8 +306,8 @@ and failures, `report` compares with the estimate). Tests use `httpx.MockTranspo
 the exact request body, parsing, the failure text and that the secret is never sent in the
 wrong place or stored.
 
-**Add an integration.** A Builtin, never a vendor's MCP server (ADR 0007): the registry in
-`servers/vendors.py` is empty and takes no vendor, and slice 22.5 deletes it. Follow `servers/aws.py`,
+**Add an integration.** A Builtin, never a vendor's MCP server (ADR 0007): the registry of
+vendor servers was deleted in slice 22.5, and a block with `vendor:` is refused. Follow `servers/aws.py`,
 `servers/servicenow.py`, `servers/datadog.py`, `servers/grafana.py`, `servers/gcp.py` and `servers/azure.py`: a typed `Strict` block in `contracts.py`, a `build_server` that
 keeps the credential in its closure and calls the vendor's API with `httpx` (no SDK), fixed
 typed tools annotated read-only, `ACCESS`, a `GUIDE`, and a probe in `agent.probes`. The Hub

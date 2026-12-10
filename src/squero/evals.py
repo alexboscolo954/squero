@@ -3,10 +3,9 @@
 Each scenario (evals/scenarios/*.yaml) holds an alert, a question or a Check, the tool
 results recorded from a real cluster, and what a correct Report or Answer must
 contain. The MCP servers are
-the real ones (same tool names and schemas the model sees in production; a
-vendor's come from its schema snapshot), but a replay middleware answers every
-call from the recording, so no cluster or vendor binary is needed and runs are
-repeatable.
+the real ones (same tool names and schemas the model sees in production), but a
+replay middleware answers every call from the recording, so no cluster or outside
+service is needed and runs are repeatable.
 """
 
 import json
@@ -27,10 +26,9 @@ from pydantic import SecretStr
 
 from squero import agent, contracts, masking, teachings
 from squero.config import Settings
-from squero.contracts import Azure, Contract, Datadog, Gcp, Grafana, Integration, Vendor
+from squero.contracts import Azure, Contract, Datadog, Gcp, Grafana, Integration
 from squero.models import AlertGroup, Investigation
 from squero.safety import redact, redact_strings
-from squero.servers import vendors
 
 
 class Replay(Middleware):
@@ -114,9 +112,9 @@ def scenario_contract(
     saved Scenario names its clusters (with namespaces) and integrations; an older
     one has one cluster, `kind`, with its namespace, and kubernetes plus runbooks.
     Integrations get placeholder config: the replay answers before any real call.
-    A vendor is {name, vendor, tools, env?}: its tools come from the vendor's schema
-    snapshot, the Hub's list is the one the Contract had, and env holds what its
-    guide needs. data_policy: the Contract's, so a Scenario can show
+    A Builtin saved with fewer tools than all is {name, tools}. A Scenario saved with a
+    vendor's MCP server can't replay: its block is refused like a Contract's (ADR 0007).
+    data_policy: the Contract's, so a Scenario can show
     the agent still finds the cause when it sees placeholders (slice 6.4)."""
     dirs = [runbook_dirs] if isinstance(runbook_dirs, Path) else runbook_dirs
     built: list[dict[str, Any]] = []
@@ -134,12 +132,8 @@ def scenario_contract(
         elif isinstance(name, dict) and name.get("name") == "azure":
             # the same for Azure; a vendor block from before 22.4 is refused by name
             built.append(AZURE_REPLAY | name)
-        elif isinstance(name, dict):  # a vendor
-            v = {k: name[k] for k in ("name", "vendor", "tools")} | {"env": name.get("env", {})}
-            if spec := vendors.VENDORS.get(name["vendor"]):  # an unknown one: build says so
-                # Credentials it must have: the placeholder, never used.
-                v["env_secrets"] = {r: "replay" for r in spec.required_env if r in spec.secret_env}
-            built.append(v)
+        elif isinstance(name, dict):  # no Builtin's: a vendor from before 22.5; build says so
+            built.append(name)
         elif name == "kubernetes":
             built.append({"name": name, "enable_actions": enable_actions})
         elif name == "prometheus":
@@ -186,10 +180,8 @@ def scenario_contract(
         elif name == "runbooks":
             if any(d.is_dir() for d in dirs):
                 built.append({"name": name})
-        else:  # a vendor saved by name only: which vendor, and its list, are unknown
-            raise ValueError(
-                f"can't replay integration {name!r}: a vendor needs {{name, vendor, tools}}"
-            )
+        else:
+            raise ValueError(f"can't replay integration {name!r}: it is no builtin")
     spaces = {EVAL_CLUSTER: [namespace]} if clusters is None else clusters  # {}: none
     cluster_list = [{"name": c, "context": "replay", "namespaces": ns} for c, ns in spaces.items()]
     if "sizing" in (integrations or []):  # Sizings need a Prometheus: never reached
@@ -214,7 +206,7 @@ def replay_server(
 ) -> agent.Toolbox:
     """Real tool definitions and the Hub's real list; the API clients are never reached."""
     apis = {c.name: (MagicMock(), MagicMock()) for c in contract.clusters}
-    toolbox = agent.build_mcp(contract, settings, apis, snapshots=True)
+    toolbox = agent.build_mcp(contract, settings, apis, replay=True)
     namespaces = {c.name: c.namespaces for c in contract.clusters}
     toolbox.mcp.add_middleware(Replay(recordings, ("runbooks_",), namespaces))
     return toolbox
@@ -471,16 +463,8 @@ def _result(text: str) -> Any:
 
 
 def integration(i: Integration) -> str | dict[str, Any]:
-    """A builtin by name; a vendor with what replay needs: which vendor (for its
-    schema snapshot), the Hub's list, and the plain variables its registry entry
-    requires, for its guide. Never other env, secrets or probe."""
-    if isinstance(i, Vendor):
-        required = vendors.VENDORS[i.vendor].required_env
-        env = {k: v for k, v in i.env.items() if k in required}
-        return {"name": i.name, "vendor": i.vendor, "tools": dict(i.tools)} | (
-            {"env": env} if env else {}
-        )
-    # replay offers the same tools
+    """A builtin by name, and with its `tools` list when the Contract narrows it, so
+    replay offers the same tools. Never a url, a project or a secret's name."""
     if isinstance(i, Azure | Datadog | Gcp | Grafana) and i.tools is not None:
         return {"name": i.name, "tools": list(i.tools)}
     return i.name
