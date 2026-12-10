@@ -30,6 +30,7 @@ SECRET = "azure~client~secret~0001"
 TOKEN, LOG_TOKEN = "eyJ0.synthetic-arm-token", "eyJ0.synthetic-logs-token"
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 LOGIN, ARM, LOGS = "login.microsoftonline.com", "management.azure.com", "api.loganalytics.azure.com"
+LOGS_SCOPE = "https://api.loganalytics.io/.default"  # the query API's older name, not its host
 OWN = f"/subscriptions/{SUB}"
 RG = "shop-prod-rg"
 GROUP = f"{OWN}/resourceGroups/{RG}"
@@ -369,7 +370,7 @@ class Azure:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if kind(request) == "token" and "token" not in self.answers:
-            got = LOG_TOKEN if scope(request) == f"https://{LOGS}/.default" else TOKEN
+            got = LOG_TOKEN if scope(request) == LOGS_SCOPE else TOKEN
             return httpx.Response(200, json={"access_token": got, "expires_in": 3600})
         found = self.answers[kind(request)]
         if isinstance(found, Exception):
@@ -494,7 +495,7 @@ async def test_each_api_has_its_own_token_kept_until_a_minute_before_it_ends() -
         await c.call_tool("monitor_workspace_log_query", CALLS["monitor_workspace_log_query"])
         assert [scope(r) for r in fake.asked] == [
             f"https://{ARM}/.default",
-            f"https://{LOGS}/.default",
+            LOGS_SCOPE,
         ]
         fake.at = NOW + timedelta(seconds=3600 - 60)  # a minute before, to the second: asked again
         await c.call_tool("group_list", {})
@@ -2225,7 +2226,7 @@ async def test_each_contracts_app_reads_its_own_subscription_only(
             tenant, _, _, secret = theirs[who]
             assert request.url.path == f"/{tenant}/oauth2/v2.0/token"
             assert form["client_secret"] == secret
-            api = "logs" if form["scope"] == f"https://{LOGS}/.default" else "arm"
+            api = "logs" if form["scope"] == LOGS_SCOPE else "arm"
             return httpx.Response(200, json={"access_token": f"token-of-{who}-{api}"})
         seen.append((request.headers["authorization"], request.url.host, request.url.path))
         return fake(request)

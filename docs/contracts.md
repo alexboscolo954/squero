@@ -1653,6 +1653,7 @@ The activity log is where a Change shows: the prompt tells the agent to read it 
 - **A workspace is one the subscription itself lists.** The Hub asks Azure for the list when it meets an id it hasn't seen.
 - **Every read is a GET, but the log query,** which Azure takes as a POST. It can only read.
 - **The token is asked by the Hub** with the app's secret, at Microsoft's login (`login.microsoftonline.com`) only: one for Resource Manager and one for the logs.
+  - The one for the logs is asked under the query API's older name, `https://api.loganalytics.io/.default`. Microsoft's login refused the newer name in a sandbox tenant (2026-12-10), and Microsoft's own example asks for the older one. The query still goes to `api.loganalytics.azure.com`.
 - The secret never leaves the Hub. A token is kept in memory until a minute before it ends, per Contract. A 401 drops it.
 - **The app's role is the hard limit.** With Reader on one subscription, a token can't read another, whatever a query says.
 - **A redirect is never followed, and nothing is retried.**
@@ -1664,6 +1665,7 @@ The activity log is where a Change shows: the prompt tells the agent to read it 
 |---|---|
 | `Azure refused the app (401): invalid_client AADSTS7000215` | The client secret is wrong (`AADSTS7000222`: it has expired) |
 | `Azure refused the app (400): ... AADSTS90002`, `... AADSTS700016` | Microsoft's login doesn't know the tenant, or the app in it |
+| `Azure refused the app (400): invalid_resource AADSTS500011` | Microsoft's login doesn't know the Log Analytics API in that tenant under the name asked. Only the log query fails. Seen once, for the API's newer name, before the Hub asked for the older one |
 | `Azure error 403: AuthorizationFailed ...` | The app lacks Reader on the subscription, or on that resource |
 | `Azure error 404: ...` | No such resource group or resource |
 | `Azure error 409: ...` | Resource health: `Microsoft.ResourceHealth` isn't registered in the subscription |
@@ -1709,14 +1711,15 @@ Before slice 22.4 Azure was a vendor block (`vendor: azure` with `env` and `env_
 - **One subscription per Contract.** A client's other subscriptions are not read.
 - **Public Azure only.** Azure Government and Azure in China are not reached.
 - **Not offered:** Advisor, quotas, App Service deployments and diagnostics, database parameters and schemas, storage containers and tables, Service Bus queues and topics, health models, web tests, a workspace's table list. Key Vault, app settings and Cosmos DB documents were never offered.
-- **A web app's startup command and stack are not read.** They are in its `config`, a resource of its own. The activity log says that the config was written, and by whom, not what it became.
+- **A web app's startup command is not read.** It is in the app's `config`, a resource of its own. The activity log says that the config was written, and by whom, not what it became. The stack (`linuxFxVersion`) is in the app's own properties. The console logs, when a workspace holds them, show the command as it ran.
 - **A Container App's plain environment values are in its properties.** They go through the Hub's redaction like any tool answer. Its secrets are not: Azure returns those only to an action.
 - **The activity log names the operation, not the new values.**
 - **Only the first page of a list is read.** `more` says when there was another.
 - **A resource group's or a resource's name with a space, or a letter outside ASCII, is refused.**
 - **A KQL query is checked by its words.** A query that names another source is refused, also when the name is only inside a string. The app's role is what keeps a read inside the subscription.
 - **An API version for `resource_get` is asked from Azure** once for each type: the type's default, else its newest that is no preview.
-- **Built on Azure's documented answers and on the sandbox answers of 2026-10-18.** The log query, the workspace list and the service health events have not been read from a real subscription. See [Phase 22](roadmap/phase-22.md#224-azure).
+- **Read from one real subscription, once (2026-12-10):** a Linux web app with a workspace, in one tenant and one region. All ten tools answered. A service health event's own fields are still unseen: the sandbox had none. See [Phase 22](roadmap/phase-22.md#224-azure).
+- **Resource Health can say `Available` for an app that fails every request.** It did in that read, 18 minutes after a startup command broke the app. The metrics and the logs showed the failure.
 - A Scenario saved from a Contract with a `tools` list keeps that list, so its replay offers the same tools.
 
 ## Vendor integrations

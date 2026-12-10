@@ -1,8 +1,5 @@
 description: 'A Contract with Azure only: a Linux App Service web app worked until its startup command
-  was changed, then served 5xx. Recorded from a sandbox subscription through the azure Builtin (evals/record_azure.py).
-  This copy is the sandbox answers recorded on 2026-10-18 through Azure''s MCP server, rebuilt as Azure''s
-  REST answers and passed through the Builtin on 2026-12-07: ten of the app''s metric definitions, no
-  plan read, no service health events and no workspace. A live recording is owed (docs/roadmap/phase-22.md).'
+  was changed, then served 5xx. Recorded from a sandbox subscription through the azure Builtin (evals/record_azure.py).'
 clusters: {}
 integrations:
 - name: azure
@@ -14,6 +11,9 @@ integrations:
   - monitor_metrics_definitions
   - monitor_metrics_query
   - resourcehealth_availability-status_get
+  - resourcehealth_health-events_list
+  - monitor_workspace_list
+  - monitor_workspace_log_query
 alert:
   status: firing
   commonLabels:
@@ -34,13 +34,15 @@ expect:
   - bad_rollout
   keywords:
   - config
-  - '15:50'
+  - 02:20
   max_tool_calls: 12
 tools:
   azure_group_list:
   - match: {}
     result:
       groups:
+      - name: NetworkWatcherRG
+        location: centralus
       - name: shop-prod-rg
         location: centralus
       more: false
@@ -48,96 +50,159 @@ tools:
   - match: {}
     result:
       resources:
-      - id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverFarms/squero-plan
-        name: squero-plan
+      - id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverFarms/shop-plan
+        name: shop-plan
         type: Microsoft.Web/serverFarms
         location: centralus
-        kind: null
+        kind: linux
       - id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
         name: shop-web
         type: Microsoft.Web/sites
         location: centralus
+        kind: app,linux
+      - id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.OperationalInsights/workspaces/shop-logs
+        name: shop-logs
+        type: Microsoft.OperationalInsights/workspaces
+        location: centralus
         kind: null
       more: false
   azure_resource_get:
+  - match:
+      resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverFarms/shop-plan
+    result:
+      id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverfarms/shop-plan
+      name: shop-plan
+      type: Microsoft.Web/serverfarms
+      location: Central US
+      kind: linux
+      sku:
+        name: B1
+        tier: Basic
+        size: B1
+        family: B
+        capacity: 1
+      properties: '{"serverFarmId":49884,"name":"shop-plan","workerSize":"Small","workerSizeId":0,"numberOfWorkers":1,"currentWorkerSize":"Small","currentWorkerSizeId":0,"currentNumberOfWorkers":1,"status":"Ready","webSpace":"shop-prod-rg-CentralUSwebspace-Linux","subscription":"00000000-0000-0000-0000-00000000a001","maximumNumberOfWorkers":3,"planName":"VirtualDedicatedPlan","computeMode":"Dedicated","geoRegion":"Central
+        US","perSiteScaling":false,"elasticScaleEnabled":false,"maximumElasticWorkerCount":1,"numberOfSites":1,"isSpot":false,"kind":"linux","resourceGroup":"shop-prod-rg","reserved":true,"isXenon":false,"hyperV":false,"mdmId":"waws-prod-xx1-001_49884","targetWorkerCount":0,"targetWorkerSizeId":0,"provisioningState":"Succeeded","zoneRedundant":false,"maximumNumberOfZones":3,"currentNumberOfZonesUtilized":1,"vnetConnectionsUsed":0,"vnetConnectionsMax":2,"createdTime":"2026-12-10T01:56:37.79","asyncScalingEnabled":false,"isCustomMode":false,"powerState":"Running","allowEquivalentSku":false,"roamingEnabled":false,"roamingStatus":"Stable"}'
   - match: {}
     result:
       id: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
       name: shop-web
       type: Microsoft.Web/sites
-      location: centralus
+      location: Central US
       kind: app,linux
       sku: null
-      properties: '{"state":"Running","hostNames":["shop-web.azurewebsites.net"],"enabled":true,"sku":"Basic","resourceGroup":"shop-prod-rg","serverFarmId":"/subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverFarms/squero-plan","lastModifiedTimeUtc":"2026-10-18T15:50:55.8833333"}'
+      properties: '{"name":"shop-web","state":"Running","hostNames":["shop-web.azurewebsites.net"],"webSpace":"shop-prod-rg-CentralUSwebspace-Linux","selfLink":"https://waws-prod-xx1-001.api.azurewebsites.windows.net:455/subscriptions/00000000-0000-0000-0000-00000000a001/webspaces/shop-prod-rg-CentralUSwebspace-Linux/sites/shop-web","repositorySiteName":"shop-web","usageState":"Normal","enabled":true,"adminEnabled":true,"siteScopedCertificatesEnabled":false,"afdEnabled":false,"enabledHostNames":["shop-web.azurewebsites.net","shop-web.scm.azurewebsites.net"],"siteProperties":{"properties":[{"name":"LinuxFxVersion","value":"NODE|22-lts"},{"name":"WindowsFxVersion"}]},"availabilityState":"Normal","hostNameSslStates":[{"name":"shop-web.azurewebsites.net","sslState":"Disabled","ipBasedSslState":"NotConfigured","hostType":"Standard"},{"name":"shop-web.scm.azurewebsites.net","sslState":"Disabled","ipBasedSslState":"NotConfigured","hostType":"Repository"}],"serverFarmId":"/subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/serverfarms/shop-plan","reserved":true,"isXenon":false,"hyperV":false,"lastModifiedTimeUtc":"2026-12-10T02:20:45.6","storageRecoveryDefaultState":"Running","contentAvailabilityState":"Normal","runtimeAvailabilityState":"Normal","vnetRouteAllEnabled":false,"vnetImagePullEnabled":false,"vnetContentShareEnabled":false,"siteConfig":{"numberOfWorkers":1,"linuxFxVersion":"NODE|22-lts","acrUseManagedIdentityCreds":false,"alwaysOn":false,"http20Enabled":true,"functionAppScaleLimit":0,"minimumElasticInstanceCount":1,"clusteringEnabled":false,"webJobsEnabled":false},"deploymentId":"shop-web","sku":"Basic","scmSiteAlsoStopped":false,"clientAffinityEnabled":true,"clientAffinityProxyEnabled":false,"useQueryStringAffinity":false,"blockPathTraversal":false,"jA4Forwarding":false,"clientCertEnabled":false,"clientCertMode":"Required","hostNamesDisabled":false,"ipMode":"IPv4","vnetBackupRestoreEnabled":false,"customDomainVerificationId":"0000000000000000000000000000000000000000000000000000000000000000","kind":"app,linux","inboundIpAddress":"203.0.113.3","possibleInboundIpAddresses":"203.0.113.3,203.0.113.2","inboundIpv6Address":"2001:db8::1","possibleInboundIpv6Addresses":"2001:db8::1","ftpUsername":"shop-web\\$shop-web","ftpsHostName":"ftps://waws-prod-xx1-001.ftp.azurewebsites.windows.net/site/wwwroot","outboundIpAddresses":"203.0.113.27,203.0.113.5,203.0.113.4,203.0.113.9,203.0.113.8,203.0.113.10,203.0.113.3","possibleOutboundIpAddresses":"203.0.113.27,203.0.113.5,203.0.113.4,203.0.113.9,203.0.113.8,203.0.113.10,203.0.113.6,203.0.113.7,203.0.113.18,203.0.113.11,203.0.113.12,203.0.113.13,203.0.113.14,203.0.113.15,203.0.113.16,203.0.113.17,203.0.113.20,203.0.113.21,203.0.113.22,203.0.113.23,203.0.113.24,203.0.113.25,203.0.113.26,203.0.113.19,203.0.113.3","outboundIpv6Addresses":"2001:db8::15,2001:db8::10,2001:db8::a,2001:db8::18,2001:db8::17,2001:db8::14,2001:db8::1,2001:db8::1b,2001:db8::2,2001:db8::1c","possibleOutboundIpv6Addresses":"2001:db8::15,2001:db8::10,2001:db8::a,2001:db8::18,2001:db8::17,2001:db8::14,2001:db8::e,2001:db8::1a,2001:db8::11,2001:db8::3,2001:db8::7,2001:db8::5,2001:db8::6,2001:db8::8,2001:db8::9,2001:db8::16,2001:db8::12,2001:db8::4,2001:db8::b,2001:db8::c,2001:db8::13,2001:db8::d,2001:db8::19,2001:db8::f,2001:db8::1,2001:db8::1b,2001:db8::2,2001:db8::1c","containerSize":0,"dailyMemoryTimeQuota":0,"siteDisabledReason":0,"homeStamp":"waws-prod-xx1-001","resourceGroup":"shop-prod-rg","defaultHostName":"shop-web.azurewebsites.net","httpsOnly":true,"endToE
+
+        ...[truncated 492 chars]...
+
+        '
   azure_monitor_activitylog_list:
   - match: {}
     result:
       entries:
-      - time: '2026-10-18T15:54:36.7323824Z'
-        operation: Microsoft.Web/sites/write
-        status: Succeeded
-        level: Informational
-        who: oncall@example.com
-        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-      - time: '2026-10-18T15:50:56Z'
-        operation: UpdateWebSite
-        status: Succeeded
-        level: Informational
-        who: null
-        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
-        message: WebSite shop-web has an operation Update and the status is Succeeded
-      - time: '2026-10-18T15:50:56.2686962Z'
-        operation: Microsoft.Web/sites/config/write
-        status: Succeeded (OK)
-        level: Informational
-        who: oncall@example.com
-        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
-      - time: '2026-10-18T15:50:55Z'
+      - time: '2026-12-10T02:20:45Z'
         operation: UpdateWebSite
         status: Started
         level: Informational
         who: null
         resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
         message: WebSite shop-web has an operation Update and the status is Started
-      - time: '2026-10-18T15:50:54.7218053Z'
+      - time: '2026-12-10T02:20:45Z'
+        operation: UpdateWebSite
+        status: Succeeded
+        level: Informational
+        who: null
+        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
+        message: WebSite shop-web has an operation Update and the status is Succeeded
+      - time: '2026-12-10T02:20:45.8507253Z'
+        operation: Microsoft.Web/sites/config/write
+        status: Succeeded (OK)
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
+      - time: '2026-12-10T02:20:44.7569766Z'
         operation: Microsoft.Web/sites/config/write
         status: Started
         level: Informational
         who: oncall@example.com
         resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/config/web
-      - time: '2026-10-18T15:44:59.4256944Z'
+      - time: '2026-12-10T02:06:58.6881528Z'
+        operation: Microsoft.Web/sites/write
+        status: Succeeded
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      - time: '2026-12-10T01:58:16Z'
+        operation: UpdateWebSite
+        status: Succeeded
+        level: Informational
+        who: null
+        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
+        message: WebSite shop-web has an operation Update and the status is Succeeded
+      - time: '2026-12-10T01:58:16.5321912Z'
+        operation: Microsoft.Insights/diagnosticSettings/write
+        status: Succeeded (OK)
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/providers/Microsoft.Insights/diagnosticSettings/console-logs
+      - time: '2026-12-10T01:58:05Z'
+        operation: UpdateWebSite
+        status: Started
+        level: Informational
+        who: null
+        resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
+        message: WebSite shop-web has an operation Update and the status is Started
+      - time: '2026-12-10T01:58:01.2823892Z'
+        operation: Microsoft.Insights/diagnosticSettings/write
+        status: Started
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web/providers/Microsoft.Insights/diagnosticSettings/console-logs
+      - time: '2026-12-10T01:57:26.9358482Z'
         operation: Microsoft.Web/sites/publishxml/action
         status: Succeeded (OK)
         level: Informational
         who: oncall@example.com
         resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-      - time: '2026-10-18T15:44:59.3163204Z'
+      - time: '2026-12-10T01:57:26.8108449Z'
         operation: Microsoft.Web/sites/publishxml/action
         status: Started
         level: Informational
         who: oncall@example.com
         resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-      - time: '2026-10-18T15:44:58Z'
+      - time: '2026-12-10T01:57:23Z'
         operation: CreateWebSite
         status: Succeeded
         level: Informational
         who: null
         resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
         message: WebSite shop-web has an operation Create and the status is Succeeded
-      - time: '2026-10-18T15:44:58.9364959Z'
+      - time: '2026-12-10T01:57:23.8080607Z'
+        operation: Microsoft.Web/sites/publishxml/action
+        status: Succeeded (OK)
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      - time: '2026-12-10T01:57:23.6986868Z'
+        operation: Microsoft.Web/sites/publishxml/action
+        status: Started
+        level: Informational
+        who: oncall@example.com
+        resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
+      - time: '2026-12-10T01:57:23.379569Z'
         operation: Microsoft.Web/sites/write
         status: Succeeded (OK)
         level: Informational
         who: oncall@example.com
         resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourceGroups/shop-prod-rg/providers/Microsoft.Web/sites/shop-web
-      - time: '2026-10-18T15:44:36Z'
+      - time: '2026-12-10T01:56:58Z'
         operation: CreateWebSite
         status: Started
         level: Informational
         who: null
         resource: /SUBSCRIPTIONS/00000000-0000-0000-0000-00000000a001/RESOURCEGROUPS/shop-prod-rg/PROVIDERS/MICROSOFT.WEB/SITES/shop-web
         message: WebSite shop-web has an operation Create and the status is Started
-      - time: '2026-10-18T15:44:36.3410979Z'
+      - time: '2026-12-10T01:56:58.2548058Z'
         operation: Microsoft.Web/sites/write
         status: Started
         level: Informational
@@ -212,6 +277,96 @@ tools:
         dimensions:
         - Instance
         description: The count of requests resulting in HTTP 404 status code. For WebApps and FunctionApps.
+      - name: Http406
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in HTTP 406 status code. For WebApps and FunctionApps.
+      - name: Http4xx
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in an HTTP status code >= 400 but < 500. For WebApps
+          and FunctionApps.
+      - name: Http5xx
+        unit: Count
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The count of requests resulting in an HTTP status code >= 500 but < 600. For WebApps
+          and FunctionApps.
+      - name: MemoryWorkingSet
+        unit: Bytes
+        aggregation: Average
+        dimensions:
+        - Instance
+        description: The current amount of memory used by the app, in MiB. For WebApps and FunctionApps.
+      - name: AverageMemoryWorkingSet
+        unit: Bytes
+        aggregation: Average
+        dimensions:
+        - Instance
+        description: The average amount of memory used by the app, in megabytes (MiB). For WebApps and
+          FunctionApps.
+      - name: AverageResponseTime
+        unit: Seconds
+        aggregation: Average
+        dimensions:
+        - Instance
+        description: The average time taken for the app to serve requests, in seconds. For WebApps and
+          FunctionApps.
+      - name: HttpResponseTime
+        unit: Seconds
+        aggregation: Average
+        dimensions:
+        - Instance
+        description: The time taken for the app to serve requests, in seconds. For WebApps and FunctionApps.
+      - name: InstanceCount
+        unit: Count
+        aggregation: Average
+        dimensions: []
+        description: The number of instances on which this app is running.
+      - name: IoReadBytesPerSecond
+        unit: BytesPerSecond
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The rate at which the app process is reading bytes from I/O operations. For WebApps
+          and FunctionApps.
+      - name: IoWriteBytesPerSecond
+        unit: BytesPerSecond
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The rate at which the app process is writing bytes to I/O operations. For WebApps
+          and FunctionApps.
+      - name: IoReadOperationsPerSecond
+        unit: BytesPerSecond
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The rate at which the app process is issuing read I/O operations. For WebApps and
+          FunctionApps.
+      - name: IoWriteOperationsPerSecond
+        unit: BytesPerSecond
+        aggregation: Total
+        dimensions:
+        - Instance
+        description: The rate at which the app process is issuing write I/O operations. For WebApps and
+          FunctionApps.
+      - name: HealthCheckStatus
+        unit: Count
+        aggregation: Average
+        dimensions:
+        - Instance
+        description: Health check status. For WebApps and FunctionApps.
+      - name: FileSystemUsage
+        unit: Bytes
+        aggregation: Average
+        dimensions: []
+        description: File-system storage used by the app, in bytes.
       more: 0
   azure_monitor_metrics_query:
   - match: {}
@@ -222,175 +377,368 @@ tools:
         unit: Count
         labels: {}
         points:
-        - - '2026-10-18T14:03:00Z'
-          - 0.0
-        - - '2026-10-18T14:08:00Z'
-          - 0.0
-        - - '2026-10-18T14:13:00Z'
-          - 0.0
-        - - '2026-10-18T14:18:00Z'
-          - 0.0
-        - - '2026-10-18T14:23:00Z'
-          - 0.0
-        - - '2026-10-18T14:28:00Z'
-          - 0.0
-        - - '2026-10-18T14:33:00Z'
-          - 0.0
-        - - '2026-10-18T14:38:00Z'
-          - 0.0
-        - - '2026-10-18T14:43:00Z'
-          - 0.0
-        - - '2026-10-18T14:48:00Z'
-          - 0.0
-        - - '2026-10-18T14:53:00Z'
-          - 0.0
-        - - '2026-10-18T14:58:00Z'
-          - 0.0
-        - - '2026-10-18T15:03:00Z'
-          - 0.0
-        - - '2026-10-18T15:08:00Z'
-          - 0.0
-        - - '2026-10-18T15:13:00Z'
-          - 0.0
-        - - '2026-10-18T15:18:00Z'
-          - 0.0
-        - - '2026-10-18T15:23:00Z'
-          - 0.0
-        - - '2026-10-18T15:28:00Z'
-          - 0.0
-        - - '2026-10-18T15:33:00Z'
-          - 0.0
-        - - '2026-10-18T15:38:00Z'
-          - 0.0
-        - - '2026-10-18T15:43:00Z'
-          - 20.0
-        - - '2026-10-18T15:48:00Z'
-          - 110.0
-        - - '2026-10-18T15:53:00Z'
-          - 64.0
-        - - '2026-10-18T15:58:00Z'
-          - 84.0
+        - - '2026-12-09T23:39:00Z'
+          - 0
+        - - '2026-12-09T23:44:00Z'
+          - 0
+        - - '2026-12-09T23:49:00Z'
+          - 0
+        - - '2026-12-09T23:54:00Z'
+          - 0
+        - - '2026-12-09T23:59:00Z'
+          - 0
+        - - '2026-12-10T00:04:00Z'
+          - 0
+        - - '2026-12-10T00:09:00Z'
+          - 0
+        - - '2026-12-10T00:14:00Z'
+          - 0
+        - - '2026-12-10T00:19:00Z'
+          - 0
+        - - '2026-12-10T00:24:00Z'
+          - 0
+        - - '2026-12-10T00:29:00Z'
+          - 0
+        - - '2026-12-10T00:34:00Z'
+          - 0
+        - - '2026-12-10T00:39:00Z'
+          - 0
+        - - '2026-12-10T00:44:00Z'
+          - 0
+        - - '2026-12-10T00:49:00Z'
+          - 0
+        - - '2026-12-10T00:54:00Z'
+          - 0
+        - - '2026-12-10T00:59:00Z'
+          - 0
+        - - '2026-12-10T01:04:00Z'
+          - 0
+        - - '2026-12-10T01:09:00Z'
+          - 0
+        - - '2026-12-10T01:14:00Z'
+          - 0
+        - - '2026-12-10T01:19:00Z'
+          - 0
+        - - '2026-12-10T01:24:00Z'
+          - 0
+        - - '2026-12-10T01:29:00Z'
+          - 0
+        - - '2026-12-10T01:34:00Z'
+          - 0
+        - - '2026-12-10T01:39:00Z'
+          - 0
+        - - '2026-12-10T01:44:00Z'
+          - 0
+        - - '2026-12-10T01:49:00Z'
+          - 0
+        - - '2026-12-10T01:54:00Z'
+          - 0
+        - - '2026-12-10T01:59:00Z'
+          - 6
+        - - '2026-12-10T02:04:00Z'
+          - 0
+        - - '2026-12-10T02:09:00Z'
+          - 40
+        - - '2026-12-10T02:14:00Z'
+          - 82
+        - - '2026-12-10T02:19:00Z'
+          - 68
+        - - '2026-12-10T02:24:00Z'
+          - 64
+        - - '2026-12-10T02:29:00Z'
+          - 48
+        - - '2026-12-10T02:34:00Z'
+          - 14
       - metric: Http2xx
         unit: Count
         labels: {}
         points:
-        - - '2026-10-18T14:03:00Z'
-          - 0.0
-        - - '2026-10-18T14:08:00Z'
-          - 0.0
-        - - '2026-10-18T14:13:00Z'
-          - 0.0
-        - - '2026-10-18T14:18:00Z'
-          - 0.0
-        - - '2026-10-18T14:23:00Z'
-          - 0.0
-        - - '2026-10-18T14:28:00Z'
-          - 0.0
-        - - '2026-10-18T14:33:00Z'
-          - 0.0
-        - - '2026-10-18T14:38:00Z'
-          - 0.0
-        - - '2026-10-18T14:43:00Z'
-          - 0.0
-        - - '2026-10-18T14:48:00Z'
-          - 0.0
-        - - '2026-10-18T14:53:00Z'
-          - 0.0
-        - - '2026-10-18T14:58:00Z'
-          - 0.0
-        - - '2026-10-18T15:03:00Z'
-          - 0.0
-        - - '2026-10-18T15:08:00Z'
-          - 0.0
-        - - '2026-10-18T15:13:00Z'
-          - 0.0
-        - - '2026-10-18T15:18:00Z'
-          - 0.0
-        - - '2026-10-18T15:23:00Z'
-          - 0.0
-        - - '2026-10-18T15:28:00Z'
-          - 0.0
-        - - '2026-10-18T15:33:00Z'
-          - 0.0
-        - - '2026-10-18T15:38:00Z'
-          - 0.0
-        - - '2026-10-18T15:43:00Z'
-          - 20.0
-        - - '2026-10-18T15:48:00Z'
-          - 110.0
-        - - '2026-10-18T15:53:00Z'
-          - 3.0
-        - - '2026-10-18T15:58:00Z'
-          - 0.0
+        - - '2026-12-09T23:39:00Z'
+          - 0
+        - - '2026-12-09T23:44:00Z'
+          - 0
+        - - '2026-12-09T23:49:00Z'
+          - 0
+        - - '2026-12-09T23:54:00Z'
+          - 0
+        - - '2026-12-09T23:59:00Z'
+          - 0
+        - - '2026-12-10T00:04:00Z'
+          - 0
+        - - '2026-12-10T00:09:00Z'
+          - 0
+        - - '2026-12-10T00:14:00Z'
+          - 0
+        - - '2026-12-10T00:19:00Z'
+          - 0
+        - - '2026-12-10T00:24:00Z'
+          - 0
+        - - '2026-12-10T00:29:00Z'
+          - 0
+        - - '2026-12-10T00:34:00Z'
+          - 0
+        - - '2026-12-10T00:39:00Z'
+          - 0
+        - - '2026-12-10T00:44:00Z'
+          - 0
+        - - '2026-12-10T00:49:00Z'
+          - 0
+        - - '2026-12-10T00:54:00Z'
+          - 0
+        - - '2026-12-10T00:59:00Z'
+          - 0
+        - - '2026-12-10T01:04:00Z'
+          - 0
+        - - '2026-12-10T01:09:00Z'
+          - 0
+        - - '2026-12-10T01:14:00Z'
+          - 0
+        - - '2026-12-10T01:19:00Z'
+          - 0
+        - - '2026-12-10T01:24:00Z'
+          - 0
+        - - '2026-12-10T01:29:00Z'
+          - 0
+        - - '2026-12-10T01:34:00Z'
+          - 0
+        - - '2026-12-10T01:39:00Z'
+          - 0
+        - - '2026-12-10T01:44:00Z'
+          - 0
+        - - '2026-12-10T01:49:00Z'
+          - 0
+        - - '2026-12-10T01:54:00Z'
+          - 0
+        - - '2026-12-10T01:59:00Z'
+          - 4
+        - - '2026-12-10T02:04:00Z'
+          - 0
+        - - '2026-12-10T02:09:00Z'
+          - 40
+        - - '2026-12-10T02:14:00Z'
+          - 82
+        - - '2026-12-10T02:19:00Z'
+          - 51
+        - - '2026-12-10T02:24:00Z'
+          - 0
+        - - '2026-12-10T02:29:00Z'
+          - 0
+        - - '2026-12-10T02:34:00Z'
+          - 0
       - metric: Http5xx
         unit: Count
         labels: {}
         points:
-        - - '2026-10-18T14:03:00Z'
-          - 0.0
-        - - '2026-10-18T14:08:00Z'
-          - 0.0
-        - - '2026-10-18T14:13:00Z'
-          - 0.0
-        - - '2026-10-18T14:18:00Z'
-          - 0.0
-        - - '2026-10-18T14:23:00Z'
-          - 0.0
-        - - '2026-10-18T14:28:00Z'
-          - 0.0
-        - - '2026-10-18T14:33:00Z'
-          - 0.0
-        - - '2026-10-18T14:38:00Z'
-          - 0.0
-        - - '2026-10-18T14:43:00Z'
-          - 0.0
-        - - '2026-10-18T14:48:00Z'
-          - 0.0
-        - - '2026-10-18T14:53:00Z'
-          - 0.0
-        - - '2026-10-18T14:58:00Z'
-          - 0.0
-        - - '2026-10-18T15:03:00Z'
-          - 0.0
-        - - '2026-10-18T15:08:00Z'
-          - 0.0
-        - - '2026-10-18T15:13:00Z'
-          - 0.0
-        - - '2026-10-18T15:18:00Z'
-          - 0.0
-        - - '2026-10-18T15:23:00Z'
-          - 0.0
-        - - '2026-10-18T15:28:00Z'
-          - 0.0
-        - - '2026-10-18T15:33:00Z'
-          - 0.0
-        - - '2026-10-18T15:38:00Z'
-          - 0.0
-        - - '2026-10-18T15:43:00Z'
-          - 0.0
-        - - '2026-10-18T15:48:00Z'
-          - 0.0
-        - - '2026-10-18T15:53:00Z'
-          - 61.0
-        - - '2026-10-18T15:58:00Z'
-          - 84.0
+        - - '2026-12-09T23:39:00Z'
+          - 0
+        - - '2026-12-09T23:44:00Z'
+          - 0
+        - - '2026-12-09T23:49:00Z'
+          - 0
+        - - '2026-12-09T23:54:00Z'
+          - 0
+        - - '2026-12-09T23:59:00Z'
+          - 0
+        - - '2026-12-10T00:04:00Z'
+          - 0
+        - - '2026-12-10T00:09:00Z'
+          - 0
+        - - '2026-12-10T00:14:00Z'
+          - 0
+        - - '2026-12-10T00:19:00Z'
+          - 0
+        - - '2026-12-10T00:24:00Z'
+          - 0
+        - - '2026-12-10T00:29:00Z'
+          - 0
+        - - '2026-12-10T00:34:00Z'
+          - 0
+        - - '2026-12-10T00:39:00Z'
+          - 0
+        - - '2026-12-10T00:44:00Z'
+          - 0
+        - - '2026-12-10T00:49:00Z'
+          - 0
+        - - '2026-12-10T00:54:00Z'
+          - 0
+        - - '2026-12-10T00:59:00Z'
+          - 0
+        - - '2026-12-10T01:04:00Z'
+          - 0
+        - - '2026-12-10T01:09:00Z'
+          - 0
+        - - '2026-12-10T01:14:00Z'
+          - 0
+        - - '2026-12-10T01:19:00Z'
+          - 0
+        - - '2026-12-10T01:24:00Z'
+          - 0
+        - - '2026-12-10T01:29:00Z'
+          - 0
+        - - '2026-12-10T01:34:00Z'
+          - 0
+        - - '2026-12-10T01:39:00Z'
+          - 0
+        - - '2026-12-10T01:44:00Z'
+          - 0
+        - - '2026-12-10T01:49:00Z'
+          - 0
+        - - '2026-12-10T01:54:00Z'
+          - 0
+        - - '2026-12-10T01:59:00Z'
+          - 0
+        - - '2026-12-10T02:04:00Z'
+          - 0
+        - - '2026-12-10T02:09:00Z'
+          - 0
+        - - '2026-12-10T02:14:00Z'
+          - 0
+        - - '2026-12-10T02:19:00Z'
+          - 17
+        - - '2026-12-10T02:24:00Z'
+          - 64
+        - - '2026-12-10T02:29:00Z'
+          - 48
+        - - '2026-12-10T02:34:00Z'
+          - 14
       more: 0
   azure_resourcehealth_availability-status_get:
   - match: {}
     result:
       statuses:
-      - resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.web/serverfarms/squero-plan
+      - resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.web/serverfarms/shop-plan
         state: Available
         title: Available
         summary: The App Service plan is running normally.
         reason: null
-        since: '2026-10-18T15:51:21+00:00'
-        reported: '2026-10-18T16:03:56.9603749+00:00'
+        since: '2026-12-10T02:01:07Z'
+        reported: '2026-12-10T02:39:06.097562Z'
       - resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.web/sites/shop-web
         state: Available
         title: Available
         summary: The Web app is running normally.
         reason: null
-        since: '2026-10-18T15:51:21+00:00'
-        reported: '2026-10-18T16:03:56.9532924+00:00'
+        since: '2026-12-10T02:01:07Z'
+        reported: '2026-12-10T02:39:06.1058628Z'
+      - resource: /subscriptions/00000000-0000-0000-0000-00000000a001/resourcegroups/shop-prod-rg/providers/microsoft.operationalinsights/workspaces/shop-logs
+        state: Available
+        title: Available
+        summary: No workspace issues detected.
+        reason: null
+        since: '2026-12-10T02:28:37Z'
+        reported: '2026-12-10T02:39:06.1131238Z'
       more: false
+  azure_resourcehealth_health-events_list:
+  - match: {}
+    result:
+      events: []
+      more: false
+  azure_monitor_workspace_list:
+  - match: {}
+    result:
+      workspaces:
+      - id: 00000000-0000-0000-0000-00000000a007
+        name: shop-logs
+        resource_group: shop-prod-rg
+        location: centralus
+        retention_days: 30
+      more: 0
+  azure_monitor_workspace_log_query:
+  - match: {}
+    result:
+      columns:
+      - TimeGenerated
+      - Level
+      - ResultDescription
+      rows:
+      - - '2026-12-10T02:37:37.5173865Z'
+        - Error
+        - Node.js v22.23.5
+      - - '2026-12-10T02:37:37.5173786Z'
+        - Error
+        - ''
+      - - '2026-12-10T02:37:37.5098729Z'
+        - Error
+        - '}'
+      - - '2026-12-10T02:37:37.5098704Z'
+        - Error
+        - '  requireStack: []'
+      - - '2026-12-10T02:37:37.5098666Z'
+        - Error
+        - '  code: ''MODULE_NOT_FOUND'','
+      - - '2026-12-10T02:37:37.509864Z'
+        - Error
+        - '    at node:internal/main/run_main_module:36:49 {'
+      - - '2026-12-10T02:37:37.5098612Z'
+        - Error
+        - '    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)'
+      - - '2026-12-10T02:37:37.5098585Z'
+        - Error
+        - '    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)'
+      - - '2026-12-10T02:37:37.5098556Z'
+        - Error
+        - '    at Function._load (node:internal/modules/cjs/loader:1216:25)'
+      - - '2026-12-10T02:37:37.5098528Z'
+        - Error
+        - '    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)'
+      - - '2026-12-10T02:37:37.5098492Z'
+        - Error
+        - '    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)'
+      - - '2026-12-10T02:37:37.509846Z'
+        - Error
+        - '    at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)'
+      - - '2026-12-10T02:37:37.5098403Z'
+        - Error
+        - 'Error: Cannot find module ''/home/site/wwwroot/missing.js'''
+      - - '2026-12-10T02:37:37.5098371Z'
+        - Error
+        - ''
+      - - '2026-12-10T02:37:37.5098343Z'
+        - Error
+        - '  ^'
+      - - '2026-12-10T02:37:37.5098256Z'
+        - Error
+        - '  throw err;'
+      - - '2026-12-10T02:37:37.5098088Z'
+        - Error
+        - node:internal/modules/cjs/loader:1433
+      - - '2026-12-10T02:37:36.9773365Z'
+        - Informational
+        - PATH="$PATH:/home/site/wwwroot" node missing.js
+      - - '2026-12-10T02:37:36.9694553Z'
+        - Informational
+        - ''
+      - - '2026-12-10T02:37:36.9694528Z'
+        - Informational
+        - fi
+      - - '2026-12-10T02:37:36.9694503Z'
+        - Informational
+        - "\t\texport PORT=8080"
+      - - '2026-12-10T02:37:36.9694476Z'
+        - Informational
+        - if [ -z "$PORT" ]; then
+      - - '2026-12-10T02:37:36.9694409Z'
+        - Informational
+        - export NODE_PATH=/usr/local/lib/node_modules:$NODE_PATH
+      - - '2026-12-10T02:37:36.9694379Z'
+        - Informational
+        - ''
+      - - '2026-12-10T02:37:36.9694345Z'
+        - Informational
+        - cd "/home/site/wwwroot"
+      - - '2026-12-10T02:37:36.9694316Z'
+        - Informational
+        - '# Enter the source directory to make sure the script runs where the user expects'
+      - - '2026-12-10T02:37:36.9694282Z'
+        - Informational
+        - ''
+      - - '2026-12-10T02:37:36.9694125Z'
+        - Informational
+        - 'Running #!/bin/sh'
+      - - '2026-12-10T02:37:36.8864994Z'
+        - Informational
+        - Writing output script to '/opt/startup/startup.sh'
+      - - '2026-12-10T02:37:36.8574599Z'
+        - Informational
+        - Environment Variables for Application Insight's IPA Codeless Configuration exists..
+      more: true

@@ -697,28 +697,49 @@ What the model sees differently:
 - **Answers are the Hub's own**, not `azmcp`'s `{status, message, results}`.
 - **An activity log entry is trimmed:** when, the operation, its status and level, who, the resource and a message cut at 1,000 characters. The eleven October entries are 3,533 characters through the Builtin, down from 12,052.
 - **`resource_get` reads a resource of sixteen types**, in place of `appservice_webapp_get` and the other reads by product.
-- **Two tools the Scenario had not seen:** `group_list` and, on a live recording, the workspace and log query tools.
+- **Four tools the Scenario had not seen:** `group_list`, the service health events, and the workspace and log query tools.
 
-How the Scenario stands (2026-12-07):
+How the Scenario was recorded (2026-12-10):
 
-- **Not recorded live yet.** The sandbox answers of 2026-10-18 were in `azmcp`'s shape. They were rebuilt as Azure's REST answers and passed through the Builtin.
-- So the Scenario holds seven tools: the groups, the group's resources, the web app, the activity log, ten metric definitions, the metrics and the resource health.
-- It has no read of the plan, no service health events and no workspace.
-- It still expects `bad_config` or `bad_rollout`, with `config` and `15:50` in the root cause.
+- Live, from a sandbox subscription: a Linux web app on a B1 plan, with a Log Analytics workspace for its console logs.
+- 165 requests answered 200. At 02:20 UTC its startup command was set to `node missing.js`. From 02:22 it answered 503.
+- Through an app registration with Reader on the subscription, and the Hub's real path (`build_mcp`).
+- It holds all ten tools, in about 30,000 characters. `resource_get` is there twice: the plan and the web app.
+- **The activity log** has 17 entries in 5,586 characters. The config write shows at 02:20:44 (started) and 02:20:45 (succeeded), with who did it.
+- **The metrics** show `Http5xx` start in the five-minute bucket of 02:19, and no `Http2xx` after it.
+- **The log query** returns the 30 newest console lines. They hold `node missing.js` and `Error: Cannot find module '/home/site/wwwroot/missing.js'`.
+- **Resource health says `Available`** for the app, 18 minutes after the change.
+- It expects `bad_config` or `bad_rollout`, with `config` and `02:20` in the root cause.
+- **It was recorded with the log token's scope set in memory.** `main` then asked Microsoft's login for `https://api.loganalytics.azure.com/.default`, which the sandbox's tenant refused (`AADSTS500011`). The recorder ran with `https://api.loganalytics.io/.default` instead, the value the Builtin has asked for since. No answer in the recording depends on it.
+- The October answers, rebuilt and passed through the Builtin, stood in from 2026-12-07 until then. They held seven tools.
 
-To record it live:
+To record it again:
 
 ```bash
 AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_SUBSCRIPTION_ID=... AZURE_CLIENT_SECRET=... \
-  SQUERO_SCRUB='{"<caller email>": "oncall@example.com"}' \
+  SQUERO_SCRUB='{"<caller email>": "oncall@example.com", "<workspace id>": "00000000-0000-0000-0000-00000000a007", ...}' \
   uv run python evals/record_azure.py <resource group> <app>
 ```
 
 - The recorder calls all ten tools through the Hub's real path (`build_mcp`), and the log query only if the subscription has a workspace.
 - It maps the subscription, tenant, app registration, resource group and web app to fixed fakes. It writes nothing if a real value survives, if a tool fails, or if the activity log holds no config write of the app.
+- **`SQUERO_SCRUB` must name the rest.** For this recording: the caller, the workspace's id, the web app's host names if they aren't `<app>.azurewebsites.net`, its domain verification id, the name of Azure's scale unit, and every address in the web app's properties (26 IPv4 and 28 IPv6). Read them from Resource Manager, not from `az webapp show`, which lists fewer. The recorder can only refuse the values it was told about, so read the file before committing it.
+- **The bad startup command must be the app's last config write.** The Scenario's time keyword is the minute of the newest one.
 - **The replay gap stays:** each tool keeps one recorded result whatever its arguments. `resource_get` keeps two: the plan, matched on its id, and the web app for any other id.
 
-**Eval: owed.** The tools' schemas, answers and guide changed, so the Scenario is evaluated again once it is recorded live ([Phase 22](roadmap/phase-22.md#224-azure)). Each needs a cost estimate and the owner's yes.
+The eval (2026-12-10), on `anthropic:claude-opus-5-5` at medium effort, three runs ([`evals/results/2026-12-10`](../evals/results/2026-12-10)): **3 of 3 passed.**
+
+| Scenario | Run 1 | Run 2 | Run 3 | Budget |
+|---|---|---|---|---|
+| `azure-appservice-bad-startup` | pass, 6 calls, 26 s | pass, 6 calls, 23 s | pass, 6 calls, 93 s | 12 calls |
+
+- `bad_config` in every run. Every Report names `node missing.js` and the config write at 02:20.
+- **Every run called the same six tools:** the group's resources, the activity log, the web app, the metrics, the workspace list and the log query.
+- **Every run used the log query.** So a live Triage needs the new scope to reach the same root cause from the logs.
+- **Four tools were never called:** `group_list`, the metric definitions and the two health tools. This eval says nothing about their answers, nor about Resource Health saying `Available`.
+- No call failed, no action was proposed and no link was dropped.
+- Run 3 took 93 s. Why is not known.
+- The result files don't hold token counts, so the spend isn't recorded here. The model and the effort were set in the environment (`SQUERO_MODEL`, `SQUERO_MODEL_EFFORT`).
 
 ## What a triage looks like
 
