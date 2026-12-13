@@ -639,11 +639,20 @@ def test_one_investigation_in_full_never_another_contracts(
 def test_checks_are_the_contracts_own_schedules(
     settings: Settings, fake_cluster: Any, database_url: str
 ) -> None:
-    insert(database_url, checks={"acme": "nightly", "bank": "bank-only"})
     with hub(settings, fake_cluster, database_url) as c:
+        # after the start's sync, which drops a row whose Check the Contract lacks (A15)
+        insert(database_url, checks={"acme": "nightly", "bank": "bank-only"})
         (check,) = call(c, "checks", contract="acme")
     assert check["name"] == "nightly" and check["next"] == "1972-09-27 01:00 UTC"
     assert check["last"] is None and check["schedule"] == "0 6 * * * UTC"
+
+
+def test_a_check_the_contract_lacks_is_gone_after_the_start(
+    settings: Settings, fake_cluster: Any, database_url: str
+) -> None:
+    insert(database_url, checks={"acme": "removed"})
+    with hub(settings, fake_cluster, database_url) as c:
+        assert call(c, "checks", contract="acme") == []
 
 
 def test_ask_starts_a_question_with_the_placeholders_put_back(

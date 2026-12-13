@@ -114,6 +114,57 @@ def test_next_due_is_strictly_after_in_the_checks_own_zone() -> None:
 
 
 @pytest.mark.parametrize(
+    ("schedule", "timezone", "after", "due"),
+    [
+        # Asked at 02:05 CET, in the hour Rome repeats on 2026-10-25: 02:30 CEST is past.
+        ("30 2 * * *", "Europe/Rome", utc(2026, 10, 25, 1, 5), utc(2026, 10, 26, 1, 30)),
+        ("30 1 * * *", "America/New_York", utc(2026, 11, 1, 6, 5), utc(2026, 11, 2, 6, 30)),
+        ("15 0-23 * * *", "Europe/Rome", utc(2026, 10, 25, 1, 5), utc(2026, 10, 25, 2, 15)),
+        # A `*` minute or hour keeps firing in the repeated hour; UTC has none.
+        ("*/15 * * * *", "Europe/Rome", utc(2026, 10, 25, 1, 5), utc(2026, 10, 25, 1, 15)),
+        ("30 2 * * *", "UTC", utc(2026, 10, 25, 2, 5), utc(2026, 10, 25, 2, 30)),
+        # Every fire time of the day is in the repeated hour, all three past on its first pass.
+        ("15,30,45 2 * * *", "Europe/Rome", utc(2026, 10, 25, 1, 5), utc(2026, 10, 26, 1, 15)),
+        # cronsim cycles 03:00, 03:15, 03:30 at +13:45 here. The true next is 03:00+12:45
+        # (utc 14:15); cronsim cannot be asked for it, so that Run is lost (a known limit).
+        ("*/15 3 * * *", "Pacific/Chatham", utc(2026, 4, 4, 13, 45), utc(2026, 4, 4, 14, 30)),
+    ],
+)
+def test_next_due_never_goes_back_in_a_fall_backs_repeated_hour(
+    schedule: str, timezone: str, after: float, due: float
+) -> None:
+    found = checks.next_due(schedule, timezone, after)
+    assert found > after
+    assert found == due
+
+
+def test_next_due_never_answers_after_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Real cronsim always answers past its start; a cycling one could land on `after`.
+    answers = iter([100.0, 100.0, 1000.0])
+    monkeypatch.setattr(
+        checks, "CronSim", lambda s, start: iter([datetime.fromtimestamp(next(answers), UTC)])
+    )
+    assert checks.next_due("* * * * *", "UTC", 100.0) == 1000.0
+
+
+def test_next_due_gives_up_after_its_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+
+    def always_past(schedule: str, start: datetime) -> Any:
+        nonlocal calls
+        calls += 1
+        assert calls < 5000, "next_due did not stop"
+        return iter([datetime.fromtimestamp(0, UTC)])
+
+    monkeypatch.setattr(checks, "CronSim", always_past)
+    with pytest.raises(
+        ValueError, match=r"^no fire time found for schedule '\* \* \* \* \*' in UTC$"
+    ):
+        checks.next_due("* * * * *", "UTC", 100.0)
+    assert calls == checks.BOUND
+
+
+@pytest.mark.parametrize(
     ("schedule", "timezone", "error"),
     [
         ("*/5 * * * *", "UTC", "5 minutes apart"),
@@ -243,6 +294,35 @@ async def test_a_changed_schedule_is_due_anew_an_unchanged_one_keeps_its_time(
     await store.sync_checks("acme", {"a": ("k1", 999.0), "b": ("k2", 999.0)})
     a, b = await store.check_schedule("acme", "a"), await store.check_schedule("acme", "b")
     assert a and b and (a["next_due"], b["next_due"]) == (100.0, 999.0)
+
+
+@pytest.mark.anyio
+async def test_a_check_removed_from_the_contract_loses_its_row(store: Store) -> None:
+    await store.sync_checks("acme", {"a": ("k", 100.0), "b": ("k", 100.0)})
+    await store.sync_checks("acme", {"a": ("k", 100.0)})
+    assert [r["name"] for r in await store.check_schedules("acme")] == ["a"]
+    assert await store.check_schedule("acme", "b") is None
+    assert await store.due_checks(100.0) == [("acme", "a")]
+
+
+@pytest.mark.anyio
+async def test_a_contract_with_no_checks_left_has_no_rows(store: Store) -> None:
+    await store.sync_checks("acme", {"a": ("k", 100.0)})
+    await store.sync_checks("acme", {})
+    assert await store.check_schedules("acme") == []
+    assert await store.due_checks(100.0) == []
+
+
+@pytest.mark.anyio
+async def test_a_check_added_back_starts_clean(store: Store) -> None:
+    await store.sync_checks("acme", {"a": ("k", 100.0)})
+    t = a_check()
+    assert await store.claim_check(t, "a", 100.0, 200.0, None) == "started"
+    assert await store.set_failing("acme", "a", t.id, None)
+    await store.sync_checks("acme", {})
+    await store.sync_checks("acme", {"a": ("k", 999.0)})
+    row = await store.check_schedule("acme", "a")
+    assert row and (row["next_due"], row["last_id"], row["failing_id"]) == (999.0, None, None)
 
 
 @pytest.mark.anyio

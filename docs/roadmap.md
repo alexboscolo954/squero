@@ -12,6 +12,7 @@ This page says where the project is and what comes next. Each phase has its own 
 - **Phase 17 (GPU and LLM inference):** built on fixtures; the paid GPU check is deferred.
 - **Phase 19 (Integrations breadth):** built, with live checks owed: 9 slices (19.1a to 19.1c, 19.2, 19.3, 19.4, 19.5a, 19.5b, 19.6a). 19.6b (Datadog) was superseded by 22.1. New Relic moved to Deferred.
 - **Phase 20 (JVM, Spark and batch):** not grilled yet.
+- **Audit A15, A16 (the Checks' hidden state):** built 2026-12-10, A16 reworked 2026-12-12 after review: a removed Check loses its row, and a Check's next time is never in the past. Not released yet (after 0.67.0).
 - **Phase 21 (Console design):** 21.1 to 21.4 in 0.64.0, 21.5 in 0.65.0 (2026-11-22); 21.6 (the page pattern on every page) in 0.66.0 (2026-11-22).
 - **Phase 22 (Integrations as the Hub's own code):** grilled 2026-12-06; 22.0 (the decision, [ADR 0007](adr/0007-integrations-are-the-hubs-own-code.md)), 22.1a (each Builtin's Tool surface as a committed file, checked by a test), 22.1b (Datadog as a Builtin: eight read tools over Datadog's API, built on its documented answers), 22.2 (Grafana as a Builtin: ten read tools through Grafana's datasource proxy, checked against a real Grafana; `mcp-grafana` left the image) and 22.3 (Google Cloud as a Builtin: seven read tools over the Logging, Monitoring and Trace APIs, one project per Contract; Google's remote MCP servers are no longer called) built. 22.4 (Azure as a Builtin: ten read tools over Azure Resource Manager and Log Analytics, one subscription per Contract; `azmcp` left the image and the registry is empty) is built too. It was recorded live in an Azure sandbox on 2026-12-10 and its eval passed, 3 of 3; the live read found one bug, the scope of the log token, fixed the same day. 22.1b's live checks wait for the owner's Datadog trial. 22.2's eval passed, 6 of 6. 22.3 was recorded live and its eval passed, 6 of 6; its traces are owed. Every Vendor server is a Builtin now. 22.5 (2026-12-10) deleted the empty registry, the `vendor` Contract block and the `squero integrations` command: a Contract can name only a Builtin. All of it is released in 0.67.0 (2026-12-10).
 
@@ -63,7 +64,7 @@ This page says where the project is and what comes next. Each phase has its own 
 | [14](roadmap/phase-14.md) | Horizontal | ✅ built; 14.4's live check owed |
 | [15](roadmap/phase-15.md) | Nodes | ✅ done (0.54.0, 0.55.0); 15.5 deferred |
 | [16](roadmap/phase-16.md) | Spot | ✅ built; 16.4a's GCP check owed |
-| [Audit](roadmap/audit.md) | Audit fixes A1 to A14 | ✅ done (A14 in 0.61.0) |
+| [Audit](roadmap/audit.md) | Audit fixes A1 to A16 | ✅ A1 to A14 done (A14 in 0.61.0); A15, A16 built, not released |
 | [17](roadmap/phase-17.md) | GPU and LLM inference | ✅ built on fixtures; paid GPU check deferred |
 | [18](roadmap/phase-18.md) | Platform: signed chart, Protocol, Fleet | ✅ done (0.62.0, 0.63.0; 18.1d after 0.63.0) |
 | [19](roadmap/phase-19.md) | Integrations breadth | ✅ built; live checks owed (19.6b superseded by 22.1) |

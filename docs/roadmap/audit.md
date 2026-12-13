@@ -1,8 +1,8 @@
 # Audit fixes
 
-**In short:** On 2026-11-16 the roadmap was audited for defects found and left open, with Part A's findings from the AWS checks. The Operator asked for every defect to be fixed before work continued. These 14 slices fix them: a Prometheus counted twice, a title cut before masking, late Blockers, a memory suggestion that could raise nothing, and more.
+**In short:** On 2026-11-16 the roadmap was audited for defects found and left open, with Part A's findings from the AWS checks. The Operator asked for every defect to be fixed before work continued. These 14 slices fix them: a Prometheus counted twice, a title cut before masking, late Blockers, a memory suggestion that could raise nothing, and more. On 2026-12-10 an audit of the Checks' hidden state added A15 and A16.
 
-**Status:** A1 to A13 are done (built 2026-11-16 and 2026-11-17). A14 was built 2026-11-20 and reaches the mini PC's Hub with the next release and upgrade.
+**Status:** A1 to A13 are done (built 2026-11-16 and 2026-11-17). A14 was built 2026-11-20 and reaches the mini PC's Hub with the next release and upgrade. A15 and A16 were built 2026-12-10, not released yet.
 
 | Slice | What | Status |
 |---|---|---|
@@ -20,6 +20,8 @@
 | [A12](#a12-the-eval-regression-on-the-default-model) | The eval regression on the default model | built 2026-11-17 |
 | [A13](#a13-the-weeks-resizes-in-the-weekly-digest) | The week's resizes in the weekly digest | built 2026-11-17 |
 | [A14](#a14-stale-notices) | Stale notices | built 2026-11-20 |
+| [A15](#a15-a-removed-checks-row) | A removed Check's row | built 2026-12-10 |
+| [A16](#a16-a-next-time-in-the-past) | A next time in the past | built 2026-12-10, reworked 2026-12-12 |
 
 ## Decisions (grill, 2026-11-16)
 
@@ -393,6 +395,57 @@ No tool, schema or prompt changed (one more `change` value), so no eval rerun.
 
 **Known limits:**
 - As built, not "never lost": a crash between a claim and its post delays it a day, and a refused recovery reply is not tried again.
+
+## A15. A removed Check's row
+
+**What:** added 2026-12-10 from an audit of the Checks' hidden state. `Store.sync_checks` only upserted, so a Check removed from `contract.yaml` kept its `check_schedules` row.
+- The console's Checks table, its "Failing now" tile, the Agenda and the Hub MCP `checks` tool kept listing it.
+- A Check added back under its name inherited the old Open failure and its last Run.
+
+**Decided (the owner, 2026-12-10):**
+- A15 and A16 are the two fixes; tightening `validate` (A17) was not chosen.
+- The row is deleted at the next start, as `sync_digests` drops a digest's row.
+  - *Why:* one statement fixes every reader, and a Check added back starts clean.
+  - The cost: its Open failure ends without a *recovered* reply; its Investigations stay.
+
+**Built (2026-12-10):**
+- `Store.sync_checks` first deletes the Contract's rows whose name is not in its Checks, also when it has none.
+- `recover()` still runs before it at startup, so a cut-off Run of a removed Check still finishes.
+- No API, migration or model-visible change: no eval rerun.
+
+**Tests:** 3 store tests, 1 isolation test (two Contracts with a Check of one name) and 1 Hub MCP test (a row stored before the start is gone from the `checks` tool), red before the fix. 4 mutations, all caught. Two older tests changed:
+- `test_hubmcp.py` stored rows for Checks its Contracts lack before the Hub started; it now stores them after the start's sync.
+- `test_agenda.py`'s helper synced one Check at a time for one Contract, relying on a sync keeping the others; it now passes the Contract's stored Checks along.
+
+**Known limits:**
+- A whole Contract removed from the Hub keeps its rows; no reader reaches them.
+- The Open failure's thread gets no closing reply.
+- A removed Check's Run that was waiting for a decision posted its thread when it paused. When it finishes it updates that thread and opens no Open failure: `check_slack` reads a missing row as none.
+
+## A16. A next time in the past
+
+**What:** added 2026-12-10. In the hour a fall-back repeats, cronsim answers a fixed-time schedule in the hour's first pass. So `checks.next_due` could return a time before `after`.
+- Example: `30 2 * * *` in Europe/Rome, asked at 02:05 CET on 2026-10-25, gave 02:30 CEST, 35 minutes earlier.
+- The claim stored a next time already past, so the Check was due again on every tick until the wall clock passed that minute: Runs back to back, each costing tokens.
+- It needs a claim or a start inside that hour, so it is rare.
+
+**Decided (the owner, 2026-12-10):** one of the two fixes (with A15). It goes in `next_due` itself, so Checks and digests both get it.
+
+**Built (2026-12-10, reworked 2026-12-12 after review):**
+- `next_due` asks cronsim for the next fire time; while that is not after `after`, it asks again from a minute later.
+  - *Why a fresh ask:* in Pacific/Chatham cronsim cycles through past times for `*/15 3 * * *` and never gets past them.
+- It gives up after `BOUND`, a day of minutes, and raises a ValueError naming the schedule and the zone.
+- Outside a fall-back it takes one ask, as before. No caller changes. No model-visible change: no eval rerun.
+
+**Tests:** 7 cases (5 red before the fix, in three zones; a `*` schedule and UTC unchanged), 1 that a fake cronsim answering `after` itself is skipped, 1 that the bound raises (its fake fails at 5000 asks, so an unbounded loop fails fast). 3 mutations, all caught: `BOUND = 1` and dropping `at += 60` by the zone cases, `>` to `>=` by the fake (real cronsim never answered `after` itself in a probe of every minute of the three repeated hours).
+
+**Known limits:**
+- A time in a spring-forward's skipped hour still runs at cronsim's adjusted time.
+- In Pacific/Chatham, `*/15 3 * * *` asked at 03:30+13:45 on 2026-04-05 gives 03:15+12:45. The true next is 03:00+12:45, which cronsim cannot be asked for, so that Run is lost.
+- If `next_due` ever raises (no case found with real cronsim):
+  - At the Hub's start (`sync_checks`, `sync_digests`) the Hub does not start.
+  - In `due_checks` the tick stops at that Check and logs it, before its claim, so the Check stays due and every tick (30 seconds) raises there again while the raise lasts. Until then every Contract's later Checks, digests, Stale notices, Slack retries and deploys are skipped; only Sizings run.
+  - In `due_digests` only that Contract's digest fails, logged, and is retried on the next tick.
 
 ## Not code: owed live checks
 
