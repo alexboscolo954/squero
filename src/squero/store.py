@@ -1314,7 +1314,13 @@ class Store:
 
     async def sync_checks(self, contract_id: str, due: dict[str, tuple[str, float]]) -> None:
         """due: name -> (schedule key, its next fire time). A new Check, or one whose
-        schedule key changed, gets that time; the others keep theirs."""
+        schedule key changed, gets that time; the others keep theirs. A Check no longer
+        in `due` loses its row and its Open failure with it (audit A15), so adding it
+        back starts anew."""
+        await self._exec(
+            "delete from check_schedules where contract_id = %s and not name = any(%s)",
+            (contract_id, list(due)),
+        )
         for name, (key, next_due) in due.items():
             await self._exec(
                 "insert into check_schedules (contract_id, name, schedule, next_due) "

@@ -149,6 +149,7 @@ This file is the glossary. Each entry gives the term in bold, its definition, th
 **Open failure**: A Check's failure that the Operator has been told about and that hasn't passed since.
 - Each later failing Run of that Check replies *still failing* in its thread instead of starting a new one, unless it needs an Approval decision.
 - The first passing Run replies *recovered* and ends it.
+- Removing the Check from its Contract ends it at the Hub's next start, without a reply.
 
 **Deploy verification**: A Check that the Hub starts by itself after a deploy it sees in a Contract's cluster (a rollout, an ArgoCD sync, a Flux release), once a delay has passed.
 - It asks whether what was deployed is healthy, and whether anything else in that namespace started failing since.

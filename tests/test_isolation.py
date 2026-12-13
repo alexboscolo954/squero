@@ -415,6 +415,34 @@ async def test_checks_never_cross_contracts(two_contracts: Contracts, database_u
 
 
 @pytest.mark.anyio
+async def test_removing_checks_never_touches_another_contracts(
+    two_contracts: Contracts, database_url: str
+) -> None:
+    """Both Contracts have a Check `healthy`; A drops all its Checks: B's row, its
+    schedule, last Run and Open failure stay as they were."""
+    from squero.models import Investigation
+    from squero.store import Store, connect
+
+    async with connect(database_url) as pool:
+        store = Store(pool)
+        await store.migrate()
+        a, b = list(two_contracts)
+        for cid in (a, b):
+            await store.sync_checks(cid, {"healthy": ("k", 100.0)})
+        t = Investigation(id="tb", kind="check", contract_id=b, title="t", started=100.0)
+        assert await store.claim_check(t, "healthy", 100.0, 200.0, None) == "started"
+        assert await store.set_failing(b, "healthy", "tb", None)
+        await store.sync_checks(a, {})
+        assert await store.check_schedules(a) == []
+        theirs = await store.check_schedule(b, "healthy")
+        assert theirs and (theirs["next_due"], theirs["last_id"], theirs["failing_id"]) == (
+            200.0,
+            "tb",
+            "tb",
+        )
+
+
+@pytest.mark.anyio
 async def test_deploy_verifications_never_cross_contracts(
     two_contracts: Contracts, database_url: str
 ) -> None:

@@ -821,6 +821,8 @@ The console's Checks table still shows each Check's next time, last Run, Open fa
 
 - The schedule is a 5-field cron expression.
 - It runs in the Check's `timezone`. The default is UTC. Daylight saving is included.
+  - A fixed-time Check runs once in the hour a fall-back repeats, never twice.
+  - In Pacific/Chatham, whose clocks go back at 03:45, a Check with a `*/N` minute in hour 3 (such as `*/15 3 * * *`) can lose one Run in the repeated hour.
 - It runs at most once every 15 minutes. `contracts validate` refuses a faster one.
 - The schedule lives in Postgres.
   - A claim moves the next time and records the Run in one transaction.
@@ -831,6 +833,8 @@ The console's Checks table still shows each Check's next time, last Run, Open fa
 - Checks share `SQUERO_MAX_CONCURRENT_TRIAGES` with Triages. So many Checks on the same minute make alerts wait.
 
 A changed `schedule` or `timezone` takes effect at the next start. A Check removed from `contract.yaml` stops.
+
+At that next start the removed Check also leaves the Checks table and the Agenda. Its Open failure ends without a *recovered* reply. Its past Investigations stay. Added back, it starts anew.
 
 A Check gets the general Teachings, not those for alert names. Its Report is not searched as a past incident. Only Triage Reports are.
 

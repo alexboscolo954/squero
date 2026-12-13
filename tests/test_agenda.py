@@ -48,7 +48,8 @@ async def failed_check(
         status="failed" if errored else "done" if done else "running", started=at,
         check_result=result if done and not errored else None,
     )  # fmt: skip
-    await st.sync_checks(cid, {name: ("0 * * * *", at)})
+    kept = {r["name"]: (r["schedule"], r["next_due"]) for r in await st.check_schedules(cid)}
+    await st.sync_checks(cid, {**kept, name: ("0 * * * *", at)})  # a sync drops the rest
     assert await st.claim_check(t, name, at, NOW + H, None) == "started"
     await st.save(t)
 
