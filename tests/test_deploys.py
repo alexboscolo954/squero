@@ -399,7 +399,8 @@ def test_the_scheduler_polls_and_fires(
     with client(
         settings, fake_cluster, passed(), acme={"deploy_checks": {"delay_minutes": 1}}
     ) as c:
-        time.sleep(0.3)  # the baseline poll
+        # A second poll's read: the first poll, the baseline, is over (one read per poll)
+        until(lambda: fake_cluster[1].list_namespaced_replica_set.call_count >= 2)
         deployed(fake_cluster, rollout("cart", 1, 30), rollout("cart", 2))
         until(lambda: len(pending(database_url)) == 1)
         with psycopg.connect(database_url) as conn:  # due now instead of in a minute
